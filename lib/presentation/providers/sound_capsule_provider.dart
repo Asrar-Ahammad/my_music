@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
+import '../../data/services/listening_history_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/repositories/sound_capsule_repository.dart';
 import '../../domain/models/sound_capsule_stats.dart';
@@ -45,68 +47,48 @@ class SoundCapsuleState {
 }
 
 /// Riverpod notifier that drives the Sound Capsule screen.
-/// Stats computation is offloaded via [Future] to keep the UI responsive.
 class SoundCapsuleNotifier extends Notifier<SoundCapsuleState> {
-  late final SoundCapsuleRepository _repo;
-
+  final _history = ListeningHistoryService();
+  int _generation = 0;
   @override
   SoundCapsuleState build() {
-    _repo = SoundCapsuleRepository();
+    final subscription = _history.changes.listen((_) => loadStats());
+    ref.onDispose(subscription.cancel);
     final now = DateTime.now();
-    // Load current month on startup (no await here; call loadStats explicitly)
     Future.microtask(loadStats);
     return SoundCapsuleState(
+      isLoading: true,
       selectedPeriod: CapsulePeriod.monthly,
       selectedDate: DateTime(now.year, now.month),
     );
   }
 
-  // ── Public actions ─────────────────────────────────────────────────────────
-
   Future<void> loadStats() async {
-    state = state.copyWith(isLoading: true, error: null);
+    if (!ref.mounted) return;
+    final generation = ++_generation;
     try {
-      final months = await Future(() => _repo.getAvailableMonths());
-      final now = DateTime.now();
-      final currentMonth = DateTime(now.year, now.month);
-
-      final allMonths = <DateTime>[];
-      allMonths.addAll(months);
-      // Also check current month if not in available months
-      if (!allMonths.any((m) => m.year == currentMonth.year && m.month == currentMonth.month)) {
-        allMonths.add(currentMonth);
-      }
-
-      // Deduplicate by year and month
-      final uniqueMonths = <String, DateTime>{};
-      for (final m in allMonths) {
-        uniqueMonths['${m.year}-${m.month}'] = m;
-      }
-      final sortedMonths = uniqueMonths.values.toList()
-        ..sort((a, b) => b.compareTo(a));
-
-      // Compute capsules and ONLY keep months that actually have data
-      final capsules = await Future(() {
-        return sortedMonths
-            .map((m) => _repo.getMonthlyStats(m.year, m.month))
-            .where((c) => c.hasData)
-            .toList();
-      });
-
-      final availableMonthsWithData = capsules.map((c) => c.periodStart).toList();
-
-      final stats = await Future(() => _computeStats());
+      final query = (
+        _history.getAllEvents(),
+        state.selectedDate,
+        state.selectedPeriod,
+      );
+      final (months, selected) = query.$1.length < 250
+          ? buildCapsules(query)
+          : await compute(buildCapsules, query);
+      if (!ref.mounted || generation != _generation) return;
       state = state.copyWith(
         isLoading: false,
-        stats: stats,
-        monthlyCapsules: capsules,
-        availableMonths: availableMonthsWithData,
+        stats: selected,
+        monthlyCapsules: months,
+        availableMonths: months.map((m) => m.periodStart).toList(),
       );
     } catch (e) {
-      state = state.copyWith(
-        isLoading: false,
-        error: 'Failed to load stats: $e',
-      );
+      if (ref.mounted && generation == _generation) {
+        state = state.copyWith(
+          isLoading: false,
+          error: 'Failed to load stats: $e',
+        );
+      }
     }
   }
 
@@ -137,7 +119,7 @@ class SoundCapsuleNotifier extends Notifier<SoundCapsuleState> {
     if (state.selectedPeriod == CapsulePeriod.monthly) {
       selectMonth(DateTime(current.year, current.month - 1));
     } else {
-      selectWeek(current.subtract(const Duration(days: 7)));
+      selectWeek(DateTime(current.year, current.month, current.day - 7));
     }
   }
 
@@ -150,7 +132,7 @@ class SoundCapsuleNotifier extends Notifier<SoundCapsuleState> {
         selectMonth(next);
       }
     } else {
-      final next = current.add(const Duration(days: 7));
+      final next = DateTime(current.year, current.month, current.day + 7);
       if (next.isBefore(now)) selectWeek(next);
     }
   }
@@ -162,24 +144,11 @@ class SoundCapsuleNotifier extends Notifier<SoundCapsuleState> {
       return current.year < now.year ||
           (current.year == now.year && current.month < now.month);
     }
-    return current.add(const Duration(days: 7)).isBefore(now);
-  }
-
-  // ── Private ────────────────────────────────────────────────────────────────
-
-  SoundCapsuleStats _computeStats() {
-    final date = state.selectedDate;
-    if (state.selectedPeriod == CapsulePeriod.monthly) {
-      return _repo.getMonthlyStats(date.year, date.month);
-    } else {
-      return _repo.getWeeklyStats(date);
-    }
+    return DateTime(current.year, current.month, current.day + 7).isBefore(now);
   }
 }
 
-// ── Providers ──────────────────────────────────────────────────────────────
-
 final soundCapsuleProvider =
-    NotifierProvider<SoundCapsuleNotifier, SoundCapsuleState>(
-  SoundCapsuleNotifier.new,
-);
+    NotifierProvider.autoDispose<SoundCapsuleNotifier, SoundCapsuleState>(
+      SoundCapsuleNotifier.new,
+    );

@@ -1,3 +1,4 @@
+import '../transfer/backup_screen.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,6 +37,7 @@ enum _Page {
   lyrics('SYNCED LYRICS', 'music'),
   library('MUSIC LIBRARY', 'folder'),
   tagging('AUDIO TAGGING', 'sparkles'),
+  transfer('BACKUP & TRANSFER', 'share'),
   about('ABOUT & UPDATES', 'info');
 
   const _Page(this.label, this.icon);
@@ -83,7 +85,7 @@ class SettingsScreen extends ConsumerWidget {
       child: InkWell(
         onTap: () => Navigator.of(
           context,
-        ).push(MaterialPageRoute<void>(builder: (_) => _SettingsDetail(page))),
+        ).push(MaterialPageRoute<void>(builder: (_) => page == _Page.transfer ? const BackupScreen() : _SettingsDetail(page))),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(
@@ -242,6 +244,7 @@ class SettingsScreen extends ConsumerWidget {
                   ? '${tags.taggedSongs.length} songs tagged'
                   : 'Off • Mood and genre',
             ),
+            row(_Page.transfer, 'Send, receive or restore your library'),
             row(
               _Page.about,
               updates.hasUpdate
@@ -1282,6 +1285,8 @@ class _SettingsDetail extends ConsumerWidget {
             ),
           ),
         ];
+      case _Page.transfer:
+        return const BackupScreen();
       case _Page.about:
         final updateState = ref.watch(appUpdateProvider);
         final updateNotifier = ref.read(appUpdateProvider.notifier);

@@ -3,7 +3,7 @@ class AppConstants {
   AppConstants._();
 
   static const String appName = "MyMusic";
-  static const String appVersion = "2.7.0";
+  static const String appVersion = "2.8.0";
   static const String appTagline = "OFFLINE HI-RES AUDIO";
 
   // GitHub Releases (In-App Updater)

@@ -20,7 +20,12 @@ class ListeningEvent {
   final String? playlistId;
   final String? folderPath;
 
+  // Alternating epoch start and elapsed milliseconds for each active interval.
+  final List<int> intervals;
+  final String? quality;
   const ListeningEvent({
+    this.intervals = const [],
+    this.quality,
     required this.songId,
     required this.songTitle,
     required this.artist,
@@ -34,44 +39,41 @@ class ListeningEvent {
     this.folderPath,
   });
 
-  /// Whether this listen counts as a valid play (≥30 s or ≥50% of song).
-  bool get countsAsPlay {
-    if (listenedDuration.inSeconds >= 30) return true;
-    if (songDuration.inSeconds > 0) {
-      return listenedDuration.inSeconds / songDuration.inSeconds >= 0.5;
-    }
-    return false;
-  }
+  bool get countsAsPlay => listenedDuration.inSeconds >= 30;
 
   Map<String, dynamic> toMap() => {
-        'songId': songId,
-        'songTitle': songTitle,
-        'artist': artist,
-        'album': album,
-        'genre': genre,
-        'artPath': artPath,
-        'listenedMs': listenedDuration.inMilliseconds,
-        'songDurationMs': songDuration.inMilliseconds,
-        'timestamp': timestamp.millisecondsSinceEpoch,
-        'playlistId': playlistId,
-        'folderPath': folderPath,
-      };
+    'songId': songId,
+    'intervals': intervals,
+    'quality': quality,
+    'songTitle': songTitle,
+    'artist': artist,
+    'album': album,
+    'genre': genre,
+    'artPath': artPath,
+    'listenedMs': listenedDuration.inMilliseconds,
+    'songDurationMs': songDuration.inMilliseconds,
+    'timestamp': timestamp.millisecondsSinceEpoch,
+    'playlistId': playlistId,
+    'folderPath': folderPath,
+  };
 
   factory ListeningEvent.fromMap(Map<dynamic, dynamic> map) {
     return ListeningEvent(
+      intervals: List<int>.from(map['intervals'] as List? ?? const []),
+      quality: map['quality'] as String?,
       songId: (map['songId'] as String?) ?? '',
       songTitle: (map['songTitle'] as String?) ?? 'Unknown',
       artist: (map['artist'] as String?) ?? 'Unknown Artist',
       album: (map['album'] as String?) ?? 'Unknown Album',
       genre: map['genre'] as String?,
       artPath: map['artPath'] as String?,
-      listenedDuration:
-          Duration(milliseconds: (map['listenedMs'] as int?) ?? 0),
-      songDuration:
-          Duration(milliseconds: (map['songDurationMs'] as int?) ?? 0),
-      timestamp: map['timestamp'] != null
-          ? DateTime.fromMillisecondsSinceEpoch(map['timestamp'] as int)
-          : DateTime.now(),
+      listenedDuration: Duration(
+        milliseconds: (map['listenedMs'] as int?) ?? 0,
+      ),
+      songDuration: Duration(
+        milliseconds: (map['songDurationMs'] as int?) ?? 0,
+      ),
+      timestamp: DateTime.fromMillisecondsSinceEpoch(map['timestamp'] as int),
       playlistId: map['playlistId'] as String?,
       folderPath: map['folderPath'] as String?,
     );

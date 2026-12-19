@@ -1,3 +1,4 @@
+import 'data/transfer/maintenance.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -30,6 +31,9 @@ void main() async {
   final storageService = StorageService();
   final (_, audioHandler) = await (storageService.init(), _startAudioService()).wait;
   await audioHandler.init();
+  BackupMaintenance.start().catchError((Object error) {
+    debugPrint('Backup reminder unavailable: $error');
+  });
 
   runApp(
     ProviderScope(

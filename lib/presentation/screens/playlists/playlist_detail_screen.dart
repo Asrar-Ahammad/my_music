@@ -1,3 +1,4 @@
+import '../transfer/backup_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/retro_colors.dart';
@@ -737,7 +738,10 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
                 side: BorderSide(color: retro.borderColor, width: 2.0),
               ),
               onSelected: (value) {
-                if (value == 'edit') {
+                if (value == 'export') {
+                  Navigator.push(context, MaterialPageRoute<void>(builder: (_) =>
+                      BackupScreen(playlist: currentPlaylist, action: TransferAction.playlist)));
+                } else if (value == 'edit') {
                   _showEditPlaylistDialog(context, playlistNotifier, currentPlaylist);
                 } else if (value == 'change_cover') {
                   _pickAndSetCoverImage(context, playlistNotifier, currentPlaylist);
@@ -748,6 +752,11 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
                 }
               },
               itemBuilder: (ctx) => [
+                PopupMenuItem<String>(
+                  value: 'export',
+                  child: Text('EXPORT PLAYLIST', style: RetroTypography.pixelHeader(
+                      color: theme.colorScheme.onSurface, fontSize: 9)),
+                ),
                 PopupMenuItem<String>(
                   value: 'edit',
                   height: 40,
@@ -828,6 +837,13 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
             CustomScrollView(
               controller: _scrollController,
             slivers: [
+            if (!isFavorites && currentPlaylist.songIds.length > baseSongs.length)
+              SliverToBoxAdapter(child: ListTile(
+                leading: const RetroIcon('search'),
+                title: Text('${currentPlaylist.songIds.length - baseSongs.length} unavailable · Locate songs'),
+                onTap: () => Navigator.push(context, MaterialPageRoute<void>(
+                    builder: (_) => const BackupScreen(action: TransferAction.locate))),
+              )),
             // 1. Collapsible Playlist Banner
             if (_isDetailsVisible)
               SliverToBoxAdapter(

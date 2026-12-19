@@ -50,8 +50,29 @@ class MainActivity : AudioServiceActivity() {
         window.decorView.setBackgroundColor(android.graphics.Color.BLACK)
     }
 
+    private var networkResult: MethodChannel.Result? = null
+
+    fun requestLocalNetwork(result: MethodChannel.Result) {
+        val name = "android.permission.ACCESS_LOCAL_NETWORK"
+        if (Build.VERSION.SDK_INT < 37 || applicationInfo.targetSdkVersion < 37 || checkSelfPermission(name) == 0) {
+            result.success(true)
+        } else {
+            networkResult = result
+            requestPermissions(arrayOf(name), 4183)
+        }
+    }
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, grants: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, grants)
+        if(code == 4183) {
+            networkResult?.success(grants.firstOrNull() == 0)
+            networkResult = null
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        LibraryTransferService.bind(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "mymusic/transfer"))
         // Request highest-available display refresh rate (120Hz / 144Hz etc.).
         // Must be done after the window is fully attached.
         requestHighRefreshRate()

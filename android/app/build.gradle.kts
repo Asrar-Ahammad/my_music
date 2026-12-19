@@ -43,3 +43,25 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+// Direct Gradle builds can inherit an older Flutter version from local.properties.
+// Never package that stale version under a new release tag.
+val verifyReleaseVersion by tasks.registering {
+    val manifest = layout.projectDirectory.file("../../pubspec.yaml")
+    val androidVersion = "${flutter.versionName}+${flutter.versionCode}"
+    inputs.file(manifest)
+    inputs.property("androidVersion", androidVersion)
+    doLast {
+        val expected = manifest.asFile.readLines()
+            .first { it.startsWith("version:") }
+            .substringAfter(':').substringBefore('#').trim()
+        check(androidVersion == expected) {
+            "Android reports $androidVersion but pubspec.yaml declares $expected. " +
+                "Run flutter build apk --release from the project root to refresh the version."
+        }
+    }
+}
+
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(verifyReleaseVersion)
+}

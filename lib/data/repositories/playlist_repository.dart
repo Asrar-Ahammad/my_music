@@ -111,6 +111,7 @@ class PlaylistRepository {
 
     final result = <Song>[];
     for (final id in playlist.songIds) {
+      if(id.startsWith('missing:')) continue;
       final match = idMap[id] ?? uriMap[id] ?? baseMap[id];
       if (match != null) {
         result.add(match);
@@ -137,6 +138,7 @@ class PlaylistRepository {
     // CRITICAL: Do NOT prune user playlists if allSongs only contains bundled sample tracks!
     if (allSongs.every((s) => s.isAsset)) return false;
 
+    final transferred = _storageService.transferredIds;
     final validSongIds = allSongs.map((s) => s.id).toSet();
     final validUris = allSongs.map((s) => s.uri).toSet();
 
@@ -144,7 +146,7 @@ class PlaylistRepository {
     final updatedPlaylists = <Playlist>[];
     for (final pl in _playlists) {
       final filteredIds = pl.songIds.where((id) =>
-        validSongIds.contains(id) ||
+        id.startsWith('missing:') || transferred.contains(id) || validSongIds.contains(id) ||
         validUris.contains(id) ||
         allSongs.any((s) => s.uri.endsWith(id) || id.endsWith(s.uri))
       ).toList();

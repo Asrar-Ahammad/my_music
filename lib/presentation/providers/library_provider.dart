@@ -1,3 +1,5 @@
+import '../../data/transfer/maintenance.dart';
+import '../../data/services/storage_service.dart';
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/utils/permission_helper.dart';
@@ -156,8 +158,21 @@ class LibraryNotifier extends Notifier<LibraryState> {
     return const LibraryState(isLoading: true);
   }
 
+  Future<List<Song>> _refreshMatches(List<Song> songs) async {
+    try {
+      if (await BackupMaintenance.afterScan(songs) && ref.mounted) {
+        await ref.read(playlistProvider.notifier).loadPlaylists();
+        final favorites = StorageService().getFavorites();
+        return [for(final song in songs) song.copyWith(isFavorite: favorites.contains(song.id))];
+      }
+    } catch (_) {
+      // A failed relink must never block normal library access.
+    }
+    return songs;
+  }
+
   Future<void> _silentRefreshLibrary() async {
-    final songs = await _audioRepository.loadLibrary();
+    final songs = await _refreshMatches(await _audioRepository.loadLibrary());
     final albums = _audioRepository.getAlbums();
     final artists = _audioRepository.getArtists();
     final folders = _audioRepository.getFolders();
@@ -177,7 +192,7 @@ class LibraryNotifier extends Notifier<LibraryState> {
 
   Future<void> loadLibrary() async {
     state = state.copyWith(isLoading: true);
-    final songs = await _audioRepository.loadLibrary();
+    final songs = await _refreshMatches(await _audioRepository.loadLibrary());
     final albums = _audioRepository.getAlbums();
     final artists = _audioRepository.getArtists();
     final folders = _audioRepository.getFolders();
@@ -223,7 +238,7 @@ class LibraryNotifier extends Notifier<LibraryState> {
     } catch (_) {}
 
     state = state.copyWith(isLoading: true);
-    final songs = await _audioRepository.loadLibrary(isUserInitiatedRefresh: true);
+    final songs = await _refreshMatches(await _audioRepository.loadLibrary(isUserInitiatedRefresh: true));
     final albums = _audioRepository.getAlbums();
     final artists = _audioRepository.getArtists();
     final folders = _audioRepository.getFolders();

@@ -3,9 +3,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 import '../../data/services/audio_player_handler.dart';
-import '../../data/services/listening_history_service.dart';
 import '../../data/services/storage_service.dart';
-import '../../domain/models/listening_event.dart';
 import '../../domain/models/song.dart';
 import 'library_provider.dart';
 import 'playlist_provider.dart';
@@ -82,11 +80,6 @@ class PlayerNotifier extends Notifier<PlayerStateModel> {
   StreamSubscription? _volumeSub;
   StreamSubscription? _playbackSub;
 
-  // ── Listening history tracking ────────────────────────────────────────────
-  final _historyService = ListeningHistoryService();
-  Song? _trackingSession;      // song we started tracking
-  DateTime? _trackingStart;    // when it started
-
   final StorageService _storage = StorageService();
 
   AudioPlayerHandler get _handler => ref.read(audioHandlerProvider);
@@ -104,7 +97,6 @@ class PlayerNotifier extends Notifier<PlayerStateModel> {
       _sleepSub?.cancel();
       _volumeSub?.cancel();
       _playbackSub?.cancel();
-      _flushCurrentSession(handler);
     });
 
     return PlayerStateModel(
@@ -152,8 +144,6 @@ class PlayerNotifier extends Notifier<PlayerStateModel> {
     });
 
     _indexSub = handler.currentIndexStream.listen((idx) {
-      // ── Record listening event for the PREVIOUS song ──────────────────────
-      _flushCurrentSession(handler);
 
       final queue = handler.songQueue;
       if (idx != null && idx >= 0 && idx < queue.length) {
@@ -162,14 +152,11 @@ class PlayerNotifier extends Notifier<PlayerStateModel> {
           currentSong: queue[idx],
           queue: queue,
         );
-        // ── Start tracking the NEW song ───────────────────────────────────
-        _startSession(queue[idx]);
       } else if (handler.currentSong != null) {
         state = state.copyWith(
           currentSong: handler.currentSong,
           queue: queue,
         );
-        _startSession(handler.currentSong!);
       }
     });
 
@@ -197,44 +184,6 @@ class PlayerNotifier extends Notifier<PlayerStateModel> {
         loopMode: loopMode,
       );
     });
-  }
-
-  // ── Listening history session helpers ─────────────────────────────────────
-
-  void _startSession(Song song) {
-    _trackingSession = song;
-    _trackingStart = DateTime.now();
-  }
-
-  void _flushCurrentSession(AudioPlayerHandler handler) {
-    final song = _trackingSession;
-    final start = _trackingStart;
-    if (song == null || start == null) return;
-
-    final elapsed = DateTime.now().difference(start);
-    // Only count time up to song duration
-    var listened = elapsed;
-    if (song.duration > Duration.zero && listened > song.duration) {
-      listened = song.duration;
-    } else if (listened > const Duration(minutes: 30)) {
-      listened = const Duration(minutes: 30);
-    }
-    final event = ListeningEvent(
-      songId: song.id,
-      songTitle: song.title,
-      artist: song.artist,
-      album: song.album,
-      genre: null,
-      artPath: song.artPath?.isNotEmpty == true ? song.artPath : null,
-      listenedDuration: listened,
-      songDuration: song.duration,
-      timestamp: start,
-      playlistId: state.currentPlaylistId,
-    );
-
-    _historyService.recordPlay(event);
-    _trackingSession = null;
-    _trackingStart = null;
   }
 
   Future<void> playSong(

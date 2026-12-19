@@ -1,3 +1,4 @@
+import '../transfer/backup_screen.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -153,6 +154,31 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   ),
                 ),
 
+                if (!widget.isReplay && _currentPage == 0)
+                  TextButton.icon(
+                    icon: const RetroIcon('share', size: 16),
+                    label: Text('BRING YOUR MUSIC', style: RetroTypography.pixelHeader(
+                      color: theme.colorScheme.onSurface, fontSize: 10)),
+                    onPressed: () async {
+                      final choice = await showModalBottomSheet<TransferAction>(
+                        context: context,
+                        useSafeArea: true,
+                        shape: const RoundedRectangleBorder(),
+                        builder: (sheet) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          ListTile(title: const Text('Receive over Wi-Fi'), leading: const RetroIcon('share'),
+                            onTap: () => Navigator.pop(sheet, TransferAction.receive)),
+                          ListTile(title: const Text('Restore backup file'), leading: const RetroIcon('folder'),
+                            onTap: () => Navigator.pop(sheet, TransferAction.restore)),
+                          ListTile(title: const Text('Start fresh'), leading: const RetroIcon('skip_next'),
+                            onTap: () { Navigator.pop(sheet); _nextPage(); }),
+                        ])),
+                      );
+                      if (choice != null && context.mounted) {
+                        await Navigator.push(context, MaterialPageRoute<void>(
+                          builder: (_) => BackupScreen(action: choice)));
+                      }
+                    },
+                  ),
                 // Bottom Navigation & Indicators Bar
                 _buildBottomBar(theme, retro),
               ],

@@ -8,6 +8,8 @@ import '../../domain/models/song.dart';
 import '../repositories/settings_repository.dart';
 import 'equalizer_service.dart';
 import 'playback_clock.dart';
+import 'listening_tracker.dart';
+import 'listening_history_service.dart';
 import 'spatial_audio_service.dart';
 import 'storage_service.dart';
 import 'system_volume_service.dart';
@@ -77,6 +79,35 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
     () => _onPositionChanged(_player.position),
     onBufferUpdate: _broadcastPlaybackState,
   );
+  final _listening = ListeningTracker(ListeningHistoryService().recordPlay);
+  StreamSubscription<PositionDiscontinuity>? _discontinuities;
+
+  void _trackPlayback(PlayerEvent event) {
+    final playback = event.playbackEvent;
+    if (playback.processingState == ProcessingState.completed) {
+      _listening.finish();
+      return;
+    }
+    if (!event.playing || playback.processingState != ProcessingState.ready) {
+      _listening.pause();
+      return;
+    }
+    final index = playback.currentIndex;
+    final sequence = _player.sequenceState.sequence;
+    final tag = index != null && index >= 0 && index < sequence.length
+        ? sequence[index].tag : null;
+    if (index == null || index < 0 || index >= _queue.length || tag is! MediaItem) {
+      _listening.pause();
+      return;
+    }
+    final match = _queue[index].id == tag.id ? index : _queue.indexWhere((s) => s.id == tag.id);
+    if (match < 0) {
+      _listening.pause();
+      return;
+    }
+    _listening.update(_queue[match], true, _currentPlaylistId);
+  }
+
   StreamSubscription<PlayerEvent>? _eventSubscription;
   Stream<Duration> get positionStream => _positions.stream.distinct();
 
@@ -100,6 +131,7 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
 
   void _onPositionChanged(Duration pos) {
     _savedRestoredPosition = pos;
+    _listening.checkpoint();
     _positions.add(pos);
     final now = DateTime.now();
     if (_lastPositionSaveTime == null || now.difference(_lastPositionSaveTime!) >= const Duration(seconds: 2)) {
@@ -362,7 +394,16 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
     }
 
     await _eventSubscription?.cancel();
+    await _discontinuities?.cancel();
+    _discontinuities = _player.positionDiscontinuityStream.listen((change) {
+      if (change.reason == PositionDiscontinuityReason.autoAdvance &&
+          change.previousEvent.currentIndex == change.event.currentIndex) {
+        _listening.finish();
+        _trackPlayback(PlayerEvent(playing:_player.playing,playbackEvent:change.event));
+      }
+    });
     _eventSubscription = _player.playerEventStream.listen((event) {
+      _trackPlayback(event);
       if (!_clock.update(event)) return;
       _syncEqualizerSession();
       _broadcastPlaybackState();
@@ -512,6 +553,7 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
     Duration initialPosition = Duration.zero,
   }) async {
     if (songs.isEmpty) return;
+    _listening.finish();
     _currentPlaylistId = playlistId;
     _savedRestoredPosition = initialPosition;
     _originalQueue = List.from(originalList ?? songs);
@@ -661,6 +703,7 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
 
   @override
   Future<void> stop() async {
+    _listening.finish();
     _resetMediaClick();
     try {
       await _player.stop();
@@ -1258,6 +1301,8 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
 
   Future<void> customDispose() async {
     await _eventSubscription?.cancel();
+    await _discontinuities?.cancel();
+    _listening.finish();
     _clock.dispose();
     await _positions.close();
     _sleepTimer?.cancel();

@@ -23,6 +23,7 @@ class RankedItem {
   final String? artPath;
   final int playCount;
   final Duration listenTime;
+  final int topFiveMonths;
   final int rank;
 
   const RankedItem({
@@ -32,6 +33,7 @@ class RankedItem {
     this.artPath,
     required this.playCount,
     required this.listenTime,
+    this.topFiveMonths = 0,
     required this.rank,
   });
 }
@@ -105,6 +107,7 @@ class SoundCapsuleStats {
   final List<UnlikelyCombo> unlikelyCombos;
   final List<RankedItem> throwbacks;
   final DayOfWeek? mostActiveDay;
+  final List<int> hourlyMilliseconds;
   final int peakHour; // 0–23
 
   // ── Activity heatmap ──────────────────────────────────────────────────────
@@ -131,6 +134,7 @@ class SoundCapsuleStats {
     this.unlikelyCombos = const [],
     this.throwbacks = const [],
     this.mostActiveDay,
+    this.hourlyMilliseconds = const [],
     this.peakHour = 0,
     this.dailyStats = const [],
     this.qualityBreakdown = const {},
@@ -179,6 +183,7 @@ class SoundCapsuleStats {
       unlikelyCombos: unlikelyCombos ?? this.unlikelyCombos,
       throwbacks: throwbacks ?? this.throwbacks,
       mostActiveDay: mostActiveDay ?? this.mostActiveDay,
+      hourlyMilliseconds: hourlyMilliseconds,
       peakHour: peakHour ?? this.peakHour,
       dailyStats: dailyStats ?? this.dailyStats,
       qualityBreakdown: qualityBreakdown ?? this.qualityBreakdown,
@@ -189,6 +194,7 @@ class SoundCapsuleStats {
   String get formattedTotalTime {
     final h = totalListeningTime.inHours;
     final m = totalListeningTime.inMinutes.remainder(60);
+    if (totalListeningTime.inMinutes == 0) return '${totalListeningTime.inSeconds}s';
     if (h > 0) return '${h}h ${m}m';
     return '${totalListeningTime.inMinutes}m';
   }

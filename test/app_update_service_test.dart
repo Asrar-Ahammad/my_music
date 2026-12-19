@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +19,38 @@ class _FakeUpdateService extends AppUpdateService {
 }
 
 void main() {
+  test('launch prompts only for a release newer than the installed build', () async {
+    final version = File('pubspec.yaml')
+        .readAsLinesSync()
+        .firstWhere((line) => line.startsWith('version:'))
+        .split(':').last.trim().split('+').first;
+    final nextMajor = int.parse(version.split('.').first) + 1;
+    for (final tag in ['v$version', 'v$nextMajor.0.0']) {
+      final dio = Dio();
+      dio.interceptors.add(InterceptorsWrapper(
+        onRequest: (request, handler) => handler.resolve(
+          Response<Map<String, dynamic>>(
+            requestOptions: request,
+            data: {'tag_name': tag},
+            statusCode: 200,
+          ),
+        ),
+      ));
+      final container = ProviderContainer(overrides: [
+        appUpdateServiceProvider.overrideWithValue(AppUpdateService(dio: dio)),
+      ]);
+      addTearDown(container.dispose);
+      final prompt = await container
+          .read(appUpdateProvider.notifier)
+          .checkForUpdate(silent: true);
+      final state = container.read(appUpdateProvider);
+      expect(state.currentVersion, version);
+      expect(state.latestRelease?.tagName, tag);
+      expect(prompt, tag != 'v$version');
+      expect(state.hasUpdate, prompt);
+    }
+  });
+
   group('GitHubRelease.fromJson', () {
     test('parses metadata and prefers arm64 apk asset', () {
       final release = GitHubRelease.fromJson({

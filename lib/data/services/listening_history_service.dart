@@ -29,6 +29,8 @@ class ListeningHistoryService {
     return _box;
   }
 
+  Stream<BoxEvent> get changes => _safeBox?.watch() ?? const Stream.empty();
+
   /// Records a listening event. Silently ignores if storage unavailable.
   Future<void> recordPlay(ListeningEvent event) async {
     final box = _safeBox;

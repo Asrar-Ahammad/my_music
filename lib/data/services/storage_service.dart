@@ -1,3 +1,4 @@
+import '../transfer/journal.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import '../../core/constants/app_constants.dart';
 import '../../domain/models/playlist.dart';
@@ -55,7 +56,15 @@ class StorageService {
       await ListeningHistoryService().pruneOldEvents(
           retentionMonths: AppConstants.defaultHistoryRetentionMonths);
     } catch (_) {}
+    await TransferJournal.recover();
+    final restored = _settingsBox.get('transfer.queue');
+    if(restored is Map){
+      await _settingsBox.putAll({'saved_playback_state':restored,'playback_position':{'positionMs':restored['positionMs']}});
+      await _settingsBox.delete('transfer.queue');
+    }
   }
+
+  Set<String> get transferredIds => Set<String>.from(_settingsBox.get('transfer.protected',defaultValue:[]));
 
   // --- Theme Mode & Palettes ---
   bool isDarkMode({bool defaultValue = false}) {

@@ -11,6 +11,10 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
 
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK"/>
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <application
         android:label="MyMusic"
         android:name="${applicationName}"
@@ -51,6 +55,8 @@
             android:name="flutterEmbedding"
             android:value="2" />
 
+        <service android:name=".LibraryTransferService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <receiver android:name=".BackupReminder" android:exported="false"/>
         <service android:name="com.ryanheise.audioservice.AudioService"
             android:foregroundServiceType="mediaPlayback"
             android:exported="true">

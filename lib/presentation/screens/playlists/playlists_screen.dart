@@ -1,3 +1,4 @@
+import '../transfer/backup_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/retro_colors.dart';
@@ -222,6 +223,12 @@ class PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
           ),
         ),
         actions: [
+          IconButton(
+            tooltip: 'Import playlist',
+            icon: RetroIcon('arrow_down', size: 20, color: theme.colorScheme.onSurface),
+            onPressed: () => Navigator.push(context, MaterialPageRoute<void>(
+                builder: (_) => const BackupScreen(action: TransferAction.importList))),
+          ),
           IconButton(
             icon: RetroIcon('settings', size: 20, color: theme.colorScheme.onSurface),
             tooltip: 'Settings',
