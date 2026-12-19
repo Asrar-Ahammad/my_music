@@ -7,6 +7,7 @@ import '../../core/utils/permission_helper.dart';
 import '../../domain/models/song.dart';
 import '../repositories/settings_repository.dart';
 import 'equalizer_service.dart';
+import 'playback_clock.dart';
 import 'spatial_audio_service.dart';
 import 'storage_service.dart';
 import 'system_volume_service.dart';
@@ -71,7 +72,16 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
 
 
   // Streams
-  Stream<Duration> get positionStream => _player.positionStream;
+  final _positions = StreamController<Duration>.broadcast();
+  late final _clock = PlaybackClock(
+    () => _onPositionChanged(_player.position),
+    onBufferUpdate: _broadcastPlaybackState,
+  );
+  StreamSubscription<PlayerEvent>? _eventSubscription;
+  Stream<Duration> get positionStream => _positions.stream.distinct();
+
+  void setAppVisible(bool visible) => _clock.setVisible(visible);
+
   Stream<Duration?> get durationStream => _player.durationStream;
   Stream<PlayerState> get playerStateStream => _player.playerStateStream;
   Stream<int?> get currentIndexStream => _currentIndexController.stream;
@@ -90,8 +100,9 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
 
   void _onPositionChanged(Duration pos) {
     _savedRestoredPosition = pos;
+    _positions.add(pos);
     final now = DateTime.now();
-    if (_lastPositionSaveTime == null || now.difference(_lastPositionSaveTime!) > const Duration(seconds: 2)) {
+    if (_lastPositionSaveTime == null || now.difference(_lastPositionSaveTime!) >= const Duration(seconds: 2)) {
       if ((pos - _lastSavedPosition).abs() >= const Duration(seconds: 1)) {
         _lastPositionSaveTime = now;
         _lastSavedPosition = pos;
@@ -350,16 +361,14 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
       debugPrint("SettingsRepository EQ/Spatial load note: $e");
     }
 
-    _player.positionStream.listen(_onPositionChanged);
-
-    _player.playbackEventStream.listen((_) {
+    await _eventSubscription?.cancel();
+    _eventSubscription = _player.playerEventStream.listen((event) {
+      if (!_clock.update(event)) return;
       _syncEqualizerSession();
       _broadcastPlaybackState();
     });
 
     _player.playerStateStream.listen((state) {
-      _syncEqualizerSession();
-      _broadcastPlaybackState();
       if (state.processingState == ProcessingState.completed) {
         if (_loopMode == RetroLoopMode.one) {
           _player.seek(Duration.zero);
@@ -447,7 +456,7 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
         }[processingState] ?? AudioProcessingState.idle,
         playing: isPlaying,
         updatePosition: _player.position > Duration.zero ? _player.position : _savedRestoredPosition,
-        bufferedPosition: _player.bufferedPosition,
+        bufferedPosition: _player.playbackEvent.bufferedPosition,
         speed: _player.speed,
         repeatMode: switch (_loopMode) {
           RetroLoopMode.off => AudioServiceRepeatMode.none,
@@ -1248,6 +1257,9 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
   }
 
   Future<void> customDispose() async {
+    await _eventSubscription?.cancel();
+    _clock.dispose();
+    await _positions.close();
     _sleepTimer?.cancel();
     _systemVolumeService.dispose();
     _equalizerService.dispose();

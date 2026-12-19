@@ -8,6 +8,7 @@ import '../../widgets/retro_badge.dart';
 import '../../widgets/retro_button.dart';
 import '../../widgets/retro_card.dart';
 import '../../widgets/retro_icon.dart';
+import '../../widgets/retro_switch.dart';
 import '../../widgets/retro_toast.dart';
 
 class SpatialAudioScreen extends ConsumerWidget {
@@ -115,7 +116,8 @@ class SpatialAudioScreen extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  Switch.adaptive(
+                  RetroSwitch(
+                    label: 'Spatial audio',
                     value: spatialState.isEnabled,
                     activeTrackColor: retro.accentGreen,
                     onChanged: (val) async {

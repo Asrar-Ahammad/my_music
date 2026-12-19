@@ -24,40 +24,164 @@ import '../../widgets/retro_badge.dart';
 import '../../widgets/retro_button.dart';
 import '../../widgets/retro_card.dart';
 import '../../widgets/retro_icon.dart';
+import '../../widgets/retro_switch.dart';
 import '../../widgets/retro_toast.dart';
 import '../../widgets/scan_options_dialog.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../spatial_audio/spatial_audio_screen.dart';
+
+enum _Page {
+  artwork('COVER ART', 'vinyl'),
+  audio('SPATIAL AUDIO', 'headphone'),
+  lyrics('SYNCED LYRICS', 'music'),
+  library('MUSIC LIBRARY', 'folder'),
+  tagging('AUDIO TAGGING', 'sparkles'),
+  about('ABOUT & UPDATES', 'info');
+
+  const _Page(this.label, this.icon);
+  final String label;
+  final String icon;
+}
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isDark = ref.watch(themeProvider);
-    final themeNotifier = ref.read(themeProvider.notifier);
-    final settingsRepo = ref.watch(settingsRepositoryProvider);
-    ref.watch(libraryProvider);
-    final libraryNotifier = ref.read(libraryProvider.notifier);
-    final miniPlayerSettings = ref.watch(miniPlayerArtSettingsProvider);
-    final nowPlayingSettings = ref.watch(nowPlayingArtSettingsProvider);
-    final lyricsSettings = ref.watch(lyricsSettingsProvider);
-    final lyricsSettingsNotifier = ref.read(lyricsSettingsProvider.notifier);
-    final spatialAudioState = ref.watch(spatialAudioProvider);
-    final spatialAudioNotifier = ref.read(spatialAudioProvider.notifier);
-    final aiSettings = ref.watch(aiSettingsProvider);
-    final aiSettingsNotifier = ref.read(aiSettingsProvider.notifier);
-    final taggerState = ref.watch(libraryTaggerProvider);
-    final taggerNotifier = ref.read(libraryTaggerProvider.notifier);
-    final updateState = ref.watch(appUpdateProvider);
-    final updateNotifier = ref.read(appUpdateProvider.notifier);
     final theme = Theme.of(context);
     final retro = context.retro;
+    final dark = ref.watch(themeProvider);
+    final mini = ref.watch(miniPlayerArtSettingsProvider).style.name;
+    final player = ref.watch(nowPlayingArtSettingsProvider).style.name;
+    final lyrics = ref.watch(lyricsSettingsProvider);
+    final spatial = ref.watch(spatialAudioProvider);
+    final ai = ref.watch(aiSettingsProvider);
+    final tags = ref.watch(libraryTaggerProvider);
+    final updates = ref.watch(appUpdateProvider);
+    final count = ref.watch(libraryProvider.select((s) => s.allSongs.length));
 
-    int sectionIdx = 0;
-    String nextSection() => (sectionIdx++).toString().padLeft(2, '0');
+    Widget group(List<Widget> children) => RetroCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          for (final (index, child) in children.indexed) ...[
+            if (index > 0)
+              Divider(
+                height: 1,
+                indent: 14,
+                endIndent: 14,
+                color: retro.borderColor.withValues(alpha: .3),
+              ),
+            child,
+          ],
+        ],
+      ),
+    );
 
-    final scanFolders = settingsRepo.getScanFolders();
+    Widget row(_Page page, String summary) => Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute<void>(builder: (_) => _SettingsDetail(page))),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              RetroIcon(page.icon, size: 20, color: theme.colorScheme.primary),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      page.label,
+                      style: RetroTypography.pixelBadge(
+                        color: theme.colorScheme.onSurface,
+                        fontSize: 10,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      summary,
+                      style: RetroTypography.retroMono(
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: .78,
+                        ),
+                        fontSize: 16,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              RetroIcon(
+                'chevron_right',
+                size: 16,
+                color: theme.colorScheme.onSurface,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    Widget mode(bool night) {
+      final selected = dark == night;
+      final accent = night ? theme.colorScheme.primary : retro.accentYellow;
+      return Expanded(
+        child: Semantics(
+          selected: selected,
+          button: true,
+          child: Material(
+            color: selected
+                ? accent.withValues(alpha: .20)
+                : Colors.transparent,
+            shape: RoundedRectangleBorder(
+              side: BorderSide(
+                color: selected
+                    ? accent
+                    : retro.borderColor.withValues(alpha: .5),
+                width: selected ? 2 : 1,
+              ),
+            ),
+            child: InkWell(
+              onTap: () => ref.read(themeProvider.notifier).setDarkMode(night),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 52),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      RetroIcon(
+                        night ? 'moon' : 'sun',
+                        size: 17,
+                        color: theme.colorScheme.onSurface,
+                      ),
+                      const SizedBox(width: 7),
+                      Flexible(
+                        child: Text(
+                          night ? 'DARK ARCADE' : 'LIGHT RETRO',
+                          textAlign: TextAlign.center,
+                          style: RetroTypography.pixelBadge(
+                            color: theme.colorScheme.onSurface,
+                            fontSize: 9,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -70,268 +194,271 @@ class SettingsScreen extends ConsumerWidget {
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         children: [
-          // // APPEARANCE & THEME
-          _buildSectionHeader(context, nextSection(), 'APPEARANCE & THEME'),
+          _buildSectionHeader(context, '00', 'APPEARANCE'),
+          group([
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [mode(false), const SizedBox(width: 10), mode(true)],
+              ),
+            ),
+            const _PalettePicker(),
+            const _FontPicker(),
+          ]),
+          _buildSectionHeader(context, '01', 'PLAYBACK'),
+          group([
+            row(
+              _Page.artwork,
+              mini == player
+                  ? '${mini[0].toUpperCase()}${mini.substring(1)} on both players'
+                  : 'Mini • $mini   Now playing • $player',
+            ),
+            row(
+              _Page.audio,
+              spatial.isEnabled
+                  ? 'On • ${spatial.currentPreset}'
+                  : 'Off • Studio and system audio',
+            ),
+            row(
+              _Page.lyrics,
+              lyrics.onlineLyricsEnabled
+                  ? 'Online and local lyrics'
+                  : 'Local lyrics only',
+            ),
+          ]),
+          _buildSectionHeader(context, '02', 'LIBRARY & SYSTEM'),
+          group([
+            row(
+              _Page.library,
+              '$count ${count == 1 ? "song" : "songs"} • Import and scan',
+            ),
+            row(
+              _Page.tagging,
+              tags.isScanning
+                  ? 'Scanning ${tags.scannedCount} of ${tags.totalCount}'
+                  : ai.isAiEnabled
+                  ? '${tags.taggedSongs.length} songs tagged'
+                  : 'Off • Mood and genre',
+            ),
+            row(
+              _Page.about,
+              updates.hasUpdate
+                  ? 'Update available • v${updates.latestRelease!.version}'
+                  : 'v${updates.currentVersion} • Tour and credits',
+            ),
+          ]),
+          const SizedBox(height: 28),
+          Center(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Text(
+                  'Made with ',
+                  style: RetroTypography.pixelBadge(
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.75),
+                    fontSize: 10.5,
+                  ),
+                ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 4.0),
+                  child: RetroIcon(
+                    'heart_filled',
+                    size: 15,
+                    color: Color(0xFFE53935),
+                  ),
+                ),
+                Text(
+                  ' by Asrar',
+                  style: RetroTypography.pixelBadge(
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.75),
+                    fontSize: 10.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-          RetroCard(
-              padding: const EdgeInsets.all(16),
-              title: 'VISUAL THEME',
-              titleTrailing: RetroBadge(
-                text: isDark ? 'DARK' : 'LIGHT',
-                backgroundColor: isDark ? retro.cardColor : retro.accentYellow,
-                textColor: isDark ? Colors.white : Colors.black,
+  Widget _buildSectionHeader(
+    BuildContext context,
+    String number,
+    String title,
+  ) {
+    final theme = Theme.of(context);
+    final retro = context.retro;
+    return Padding(
+      padding: const EdgeInsets.only(top: 24, bottom: 12, left: 2, right: 2),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primary,
+              border: Border.all(
+                color: theme.colorScheme.primary.computeLuminance() > 0.4
+                    ? retro.borderColor
+                    : theme.colorScheme.primary,
+                width: 1.5,
+              ),
+              borderRadius: BorderRadius.zero,
+            ),
+            child: Text(
+              number,
+              style: RetroTypography.pixelBadge(
+                color: theme.colorScheme.onPrimary,
                 fontSize: 8.5,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'DISPLAY AESTHETIC',
-                    style: RetroTypography.pixelBadge(
-                      color: theme.colorScheme.primary,
-                      fontSize: 8.5,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Switch between warm daytime handheld & neon cyber arcade aesthetics',
-                    style: RetroTypography.retroMono(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                      fontSize: 13.5,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () {
-                            if (isDark) themeNotifier.toggleTheme();
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-                            decoration: BoxDecoration(
-                              color: !isDark
-                                  ? retro.accentYellow.withValues(alpha: 0.22)
-                                  : retro.cardColor,
-                              border: Border.all(
-                                color: !isDark ? retro.accentYellow : retro.borderColor,
-                                width: !isDark ? 2.5 : 1.5,
-                              ),
-                              borderRadius: BorderRadius.zero,
-                            ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: 34,
-                                  height: 34,
-                                  decoration: BoxDecoration(
-                                    color: !isDark
-                                        ? retro.accentYellow.withValues(alpha: 0.35)
-                                        : retro.cardColor,
-                                    border: Border.all(
-                                      color: !isDark ? retro.accentYellow : retro.borderColor,
-                                      width: 1.5,
-                                    ),
-                                  ),
-                                  child: Center(
-                                    child: RetroIcon(
-                                      'sun',
-                                      size: 18,
-                                      color: !isDark ? Colors.black : retro.accentYellow,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  'LIGHT RETRO',
-                                  style: RetroTypography.pixelBadge(
-                                    color: theme.colorScheme.onSurface,
-                                    fontSize: 10.0,
-                                  ),
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  'Daytime Handheld',
-                                  style: RetroTypography.retroMono(
-                                    color: theme.colorScheme.onSurface.withValues(alpha: 0.85),
-                                    fontSize: 12.0,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                RetroBadge(
-                                  text: !isDark ? 'ACTIVE' : 'SELECT',
-                                  backgroundColor: !isDark ? retro.accentYellow : retro.cardColor,
-                                  textColor: !isDark ? Colors.black : theme.colorScheme.onSurface,
-                                  fontSize: 7.5,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () {
-                            if (!isDark) themeNotifier.toggleTheme();
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? theme.colorScheme.primary.withValues(alpha: 0.18)
-                                  : retro.cardColor,
-                              border: Border.all(
-                                color: isDark ? theme.colorScheme.primary : retro.borderColor,
-                                width: isDark ? 2.5 : 1.5,
-                              ),
-                              borderRadius: BorderRadius.zero,
-                            ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: 34,
-                                  height: 34,
-                                  decoration: BoxDecoration(
-                                    color: isDark
-                                        ? theme.colorScheme.primary.withValues(alpha: 0.25)
-                                        : retro.cardColor,
-                                    border: Border.all(
-                                      color: isDark ? theme.colorScheme.primary : retro.borderColor,
-                                      width: 1.5,
-                                    ),
-                                  ),
-                                  child: Center(
-                                    child: RetroIcon(
-                                      'moon',
-                                      size: 18,
-                                      color: isDark ? theme.colorScheme.onSurface : theme.colorScheme.onSurface,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  'DARK ARCADE',
-                                  style: RetroTypography.pixelBadge(
-                                    color: theme.colorScheme.onSurface,
-                                    fontSize: 10.0,
-                                  ),
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  'Cyber Night',
-                                  style: RetroTypography.retroMono(
-                                    color: theme.colorScheme.onSurface.withValues(alpha: 0.85),
-                                    fontSize: 12.0,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                RetroBadge(
-                                  text: isDark ? 'ACTIVE' : 'SELECT',
-                                  backgroundColor: isDark ? theme.colorScheme.primary : retro.cardColor,
-                                  textColor: isDark ? theme.colorScheme.onPrimary : theme.colorScheme.onSurface,
-                                  fontSize: 7.5,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Flexible(
+            flex: 3,
+            child: Text(
+              title,
+              style: RetroTypography.pixelBadge(
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.85),
+                fontSize: 10.5,
               ),
             ),
-
-            const SizedBox(height: 16),
-            const _PaletteSelectionCard(),
-            const SizedBox(height: 16),
-            const _AppFontSelectionCard(),
-            const SizedBox(height: 24),
-
-            // // COVER ART STYLING
-            _buildSectionHeader(context, nextSection(), 'COVER ART CUSTOMIZATION'),
-
-            // MiniPlayer Cover Art Card
-            _buildCoverArtCard(
-              context: context,
-              title: 'MINIPLAYER COVER ART',
-              selectedStyle: miniPlayerSettings.style.name.toUpperCase(),
-              isRotating: miniPlayerSettings.isRotating,
-              onSelectBox: () {
-                ref.read(miniPlayerArtSettingsProvider.notifier).setStyle(MiniPlayerArtStyle.box);
-                RetroToast.show(context, 'MINIPLAYER ART: BOX', icon: 'check');
-              },
-              onSelectVinyl: () {
-                ref.read(miniPlayerArtSettingsProvider.notifier).setStyle(MiniPlayerArtStyle.vinyl);
-                RetroToast.show(context, 'MINIPLAYER ART: VINYL', icon: 'vinyl');
-              },
-              onSelectCassette: () {
-                ref.read(miniPlayerArtSettingsProvider.notifier).setStyle(MiniPlayerArtStyle.cassette);
-                RetroToast.show(context, 'MINIPLAYER ART: CASSETTE', icon: 'cassette');
-              },
-              onToggleRotation: () {
-                final next = !miniPlayerSettings.isRotating;
-                ref.read(miniPlayerArtSettingsProvider.notifier).setRotating(next);
-                RetroToast.show(
-                  context,
-                  next ? 'ROTATION: ENABLED' : 'ROTATION: DISABLED',
-                  icon: next ? 'check' : 'close',
-                );
-              },
-              vinylIcon: const RetroIcon('vinyl', size: 18),
-              cassetteIcon: const RetroIcon('cassette', size: 18),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Container(
+              height: 1.5,
+              color: retro.borderColor.withValues(alpha: 0.25),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
-            const SizedBox(height: 14),
+class _SettingsDetail extends ConsumerWidget {
+  const _SettingsDetail(this.page);
+  final _Page page;
 
-            // Now Playing Cover Art Card
-            _buildCoverArtCard(
-              context: context,
-              title: 'NOW PLAYING COVER ART',
-              selectedStyle: nowPlayingSettings.style.name.toUpperCase(),
-              isRotating: nowPlayingSettings.isRotating,
-              onSelectBox: () {
-                ref.read(nowPlayingArtSettingsProvider.notifier).setStyle(NowPlayingArtStyle.box);
-                RetroToast.show(context, 'NOW PLAYING ART: BOX', icon: 'check');
-              },
-              onSelectVinyl: () {
-                ref.read(nowPlayingArtSettingsProvider.notifier).setStyle(NowPlayingArtStyle.vinyl);
-                RetroToast.show(context, 'NOW PLAYING ART: VINYL', icon: 'vinyl');
-              },
-              onSelectCassette: () {
-                ref.read(nowPlayingArtSettingsProvider.notifier).setStyle(NowPlayingArtStyle.cassette);
-                RetroToast.show(context, 'NOW PLAYING ART: CASSETTE', icon: 'cassette');
-              },
-              onToggleRotation: () {
-                final next = !nowPlayingSettings.isRotating;
-                ref.read(nowPlayingArtSettingsProvider.notifier).setRotating(next);
-                RetroToast.show(
-                  context,
-                  next ? 'ROTATION: ENABLED' : 'ROTATION: DISABLED',
-                  icon: next ? 'check' : 'close',
-                );
-              },
-              vinylIcon: const RetroIcon('vinyl', size: 18),
-              cassetteIcon: const RetroIcon('cassette', size: 18),
-            ),
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final retro = context.retro;
+    final List<Widget> controls;
+    switch (page) {
+      case _Page.artwork:
+        final miniPlayerSettings = ref.watch(miniPlayerArtSettingsProvider);
+        final nowPlayingSettings = ref.watch(nowPlayingArtSettingsProvider);
+        controls = [
+          // MiniPlayer Cover Art Card
+          _buildCoverArtCard(
+            context: context,
+            title: 'MINIPLAYER COVER ART',
+            selectedStyle: miniPlayerSettings.style.name.toUpperCase(),
+            isRotating: miniPlayerSettings.isRotating,
+            onSelectBox: () {
+              ref
+                  .read(miniPlayerArtSettingsProvider.notifier)
+                  .setStyle(MiniPlayerArtStyle.box);
+              RetroToast.show(context, 'MINIPLAYER ART: BOX', icon: 'check');
+            },
+            onSelectVinyl: () {
+              ref
+                  .read(miniPlayerArtSettingsProvider.notifier)
+                  .setStyle(MiniPlayerArtStyle.vinyl);
+              RetroToast.show(context, 'MINIPLAYER ART: VINYL', icon: 'vinyl');
+            },
+            onSelectCassette: () {
+              ref
+                  .read(miniPlayerArtSettingsProvider.notifier)
+                  .setStyle(MiniPlayerArtStyle.cassette);
+              RetroToast.show(
+                context,
+                'MINIPLAYER ART: CASSETTE',
+                icon: 'cassette',
+              );
+            },
+            onToggleRotation: () {
+              final next = !miniPlayerSettings.isRotating;
+              ref
+                  .read(miniPlayerArtSettingsProvider.notifier)
+                  .setRotating(next);
+              RetroToast.show(
+                context,
+                next ? 'ROTATION: ENABLED' : 'ROTATION: DISABLED',
+                icon: next ? 'check' : 'close',
+              );
+            },
+            vinylIcon: const RetroIcon('vinyl', size: 18),
+            cassetteIcon: const RetroIcon('cassette', size: 18),
+          ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
 
-          // // LIBRARY MANAGEMENT
-          _buildSectionHeader(context, nextSection(), 'MUSIC LIBRARY'),
+          // Now Playing Cover Art Card
+          _buildCoverArtCard(
+            context: context,
+            title: 'NOW PLAYING COVER ART',
+            selectedStyle: nowPlayingSettings.style.name.toUpperCase(),
+            isRotating: nowPlayingSettings.isRotating,
+            onSelectBox: () {
+              ref
+                  .read(nowPlayingArtSettingsProvider.notifier)
+                  .setStyle(NowPlayingArtStyle.box);
+              RetroToast.show(context, 'NOW PLAYING ART: BOX', icon: 'check');
+            },
+            onSelectVinyl: () {
+              ref
+                  .read(nowPlayingArtSettingsProvider.notifier)
+                  .setStyle(NowPlayingArtStyle.vinyl);
+              RetroToast.show(context, 'NOW PLAYING ART: VINYL', icon: 'vinyl');
+            },
+            onSelectCassette: () {
+              ref
+                  .read(nowPlayingArtSettingsProvider.notifier)
+                  .setStyle(NowPlayingArtStyle.cassette);
+              RetroToast.show(
+                context,
+                'NOW PLAYING ART: CASSETTE',
+                icon: 'cassette',
+              );
+            },
+            onToggleRotation: () {
+              final next = !nowPlayingSettings.isRotating;
+              ref
+                  .read(nowPlayingArtSettingsProvider.notifier)
+                  .setRotating(next);
+              RetroToast.show(
+                context,
+                next ? 'ROTATION: ENABLED' : 'ROTATION: DISABLED',
+                icon: next ? 'check' : 'close',
+              );
+            },
+            vinylIcon: const RetroIcon('vinyl', size: 18),
+            cassetteIcon: const RetroIcon('cassette', size: 18),
+          ),
+        ];
+      case _Page.library:
+        final settingsRepo = ref.watch(settingsRepositoryProvider);
+        ref.watch(libraryProvider);
+        final libraryNotifier = ref.read(libraryProvider.notifier);
+        final scanFolders = settingsRepo.getScanFolders();
+        controls = [
           RetroCard(
             padding: const EdgeInsets.all(16),
-            title: 'LIBRARY SCAN DIRECTORIES',
+            title: 'FOLDERS',
             titleTrailing: RetroButton(
               isCompact: true,
               label: 'IMPORT MUSIC',
-              icon: RetroIcon('plus', size: 12, color: theme.colorScheme.onPrimary),
+              icon: RetroIcon(
+                'plus',
+                size: 12,
+                color: theme.colorScheme.onPrimary,
+              ),
               backgroundColor: theme.colorScheme.primary,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               onPressed: () => ScanOptionsDialog.show(context),
@@ -342,7 +469,10 @@ class SettingsScreen extends ConsumerWidget {
                 // Fetch All Audio Toggle Card
                 Container(
                   margin: const EdgeInsets.only(bottom: 14),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 12,
+                  ),
                   decoration: BoxDecoration(
                     color: retro.cardColor,
                     border: Border.all(color: retro.borderColor, width: 1.5),
@@ -366,19 +496,24 @@ class SettingsScreen extends ConsumerWidget {
                             Text(
                               'Scan all standard device folders',
                               style: RetroTypography.retroMono(
-                                color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                                color: theme.colorScheme.onSurface.withValues(
+                                  alpha: 0.7,
+                                ),
                                 fontSize: 14.0,
                               ),
                             ),
                           ],
                         ),
                       ),
-                      Switch.adaptive(
+                      RetroSwitch(
+                        label: 'Fetch all audio and music',
                         value: settingsRepo.isFetchAllAudio(),
                         activeTrackColor: retro.accentGreen,
                         onChanged: (val) async {
                           if (val) {
-                            final confirmed = await _showConfirmFetchAllDialog(context);
+                            final confirmed = await _showConfirmFetchAllDialog(
+                              context,
+                            );
                             if (confirmed == true) {
                               await settingsRepo.setFetchAllAudio(true);
                               await libraryNotifier.loadLibrary();
@@ -409,16 +544,21 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 if (scanFolders.isEmpty)
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 8,
+                      horizontal: 4,
+                    ),
                     child: Row(
                       children: [
                         const RetroIcon('folder', size: 18),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'No custom folders added. Only bundled 8-bit sample tracks are loaded.',
+                            'No custom folders yet. Use Import Music to add one.',
                             style: RetroTypography.retroMono(
-                              color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                              color: theme.colorScheme.onSurface.withValues(
+                                alpha: 0.7,
+                              ),
                               fontSize: 14.0,
                             ),
                           ),
@@ -430,10 +570,16 @@ class SettingsScreen extends ConsumerWidget {
                   ...scanFolders.map((folder) {
                     return Container(
                       margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
                         color: retro.cardColor,
-                        border: Border.all(color: retro.borderColor, width: 1.5),
+                        border: Border.all(
+                          color: retro.borderColor,
+                          width: 1.5,
+                        ),
                         borderRadius: BorderRadius.zero,
                       ),
                       child: Row(
@@ -472,13 +618,23 @@ class SettingsScreen extends ConsumerWidget {
                       child: RetroButton(
                         isCompact: true,
                         label: 'RESCAN FOLDERS',
-                        icon: RetroIcon('sort', size: 13, color: theme.colorScheme.onSecondary),
+                        icon: RetroIcon(
+                          'sort',
+                          size: 13,
+                          color: theme.colorScheme.onSecondary,
+                        ),
                         backgroundColor: theme.colorScheme.secondary,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
                         onPressed: () async {
                           await libraryNotifier.loadLibrary();
                           if (context.mounted) {
-                            final count = ref.read(libraryProvider).allSongs.length;
+                            final count = ref
+                                .read(libraryProvider)
+                                .allSongs
+                                .length;
                             RetroToast.show(
                               context,
                               'RESCANNED ${scanFolders.length} FOLDERS ($count TRACKS)',
@@ -494,9 +650,16 @@ class SettingsScreen extends ConsumerWidget {
                       RetroButton(
                         isCompact: true,
                         label: 'CLEAR ALL',
-                        icon: const RetroIcon('trash', size: 13, color: Colors.white),
+                        icon: const RetroIcon(
+                          'trash',
+                          size: 13,
+                          color: Colors.white,
+                        ),
                         backgroundColor: theme.colorScheme.error,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
                         onPressed: () async {
                           await settingsRepo.clearAllScanFolders();
                           await libraryNotifier.loadLibrary();
@@ -516,24 +679,15 @@ class SettingsScreen extends ConsumerWidget {
               ],
             ),
           ),
-
-          const SizedBox(height: 16),
-
-          // // SYNCHRONIZED LYRICS (LRC)
-          _buildSectionHeader(context, nextSection(), 'SYNCHRONIZED LYRICS (LRC)'),
+        ];
+      case _Page.lyrics:
+        final lyricsSettings = ref.watch(lyricsSettingsProvider);
+        final lyricsSettingsNotifier = ref.read(
+          lyricsSettingsProvider.notifier,
+        );
+        controls = [
           RetroCard(
             padding: const EdgeInsets.all(16),
-            title: 'ONLINE LYRICS SERVICE',
-            titleTrailing: RetroBadge(
-              text: lyricsSettings.onlineLyricsEnabled ? 'ENABLED' : 'DISABLED',
-              backgroundColor: lyricsSettings.onlineLyricsEnabled
-                  ? retro.accentGreen
-                  : retro.cardColor,
-              textColor: lyricsSettings.onlineLyricsEnabled
-                  ? Colors.black
-                  : theme.colorScheme.onSurface,
-              fontSize: 8.5,
-            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -552,7 +706,7 @@ class SettingsScreen extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'FETCH ONLINE LYRICS',
+                            'ONLINE LYRICS',
                             style: RetroTypography.pixelBadge(
                               color: theme.colorScheme.onSurface,
                               fontSize: 10.0,
@@ -560,9 +714,11 @@ class SettingsScreen extends ConsumerWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Search & stream synced timestamps from LRCLIB & mirrors',
+                            'Find synced lyrics for your songs.',
                             style: RetroTypography.retroMono(
-                              color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                              color: theme.colorScheme.onSurface.withValues(
+                                alpha: 0.7,
+                              ),
                               fontSize: 14.0,
                             ),
                           ),
@@ -572,8 +728,11 @@ class SettingsScreen extends ConsumerWidget {
                     const SizedBox(width: 10),
                     RetroButton(
                       isCompact: true,
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                      label: lyricsSettings.onlineLyricsEnabled ? 'ONLINE: ON' : 'ONLINE: OFF',
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
+                      ),
+                      label: lyricsSettings.onlineLyricsEnabled ? 'ON' : 'OFF',
                       backgroundColor: lyricsSettings.onlineLyricsEnabled
                           ? theme.colorScheme.primary
                           : retro.cardColor,
@@ -585,7 +744,9 @@ class SettingsScreen extends ConsumerWidget {
                         lyricsSettingsNotifier.setOnlineLyricsEnabled(next);
                         RetroToast.show(
                           context,
-                          next ? 'ONLINE LYRICS: ENABLED' : 'ONLINE LYRICS: DISABLED',
+                          next
+                              ? 'ONLINE LYRICS: ENABLED'
+                              : 'ONLINE LYRICS: DISABLED',
                           icon: next ? 'check' : 'close',
                         );
                       },
@@ -596,7 +757,10 @@ class SettingsScreen extends ConsumerWidget {
                 if (lyricsSettings.onlineLyricsEnabled) ...[
                   const SizedBox(height: 14),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
                     decoration: BoxDecoration(
                       color: lyricsSettings.prioritizeSyllableLyrics
                           ? theme.colorScheme.primary.withValues(alpha: 0.08)
@@ -621,7 +785,7 @@ class SettingsScreen extends ConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'PRIORITIZE SYLLABLE LYRICS',
+                                'SYLLABLE SYNC',
                                 style: RetroTypography.pixelBadge(
                                   color: theme.colorScheme.onSurface,
                                   fontSize: 9.5,
@@ -629,9 +793,11 @@ class SettingsScreen extends ConsumerWidget {
                               ),
                               const SizedBox(height: 3),
                               Text(
-                                'Prioritize word-by-word timestamps when available',
+                                'Prefer word-by-word timing when available.',
                                 style: RetroTypography.retroMono(
-                                  color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
+                                  color: theme.colorScheme.onSurface.withValues(
+                                    alpha: 0.65,
+                                  ),
                                   fontSize: 13.5,
                                 ),
                               ),
@@ -641,20 +807,31 @@ class SettingsScreen extends ConsumerWidget {
                         const SizedBox(width: 8),
                         RetroButton(
                           isCompact: true,
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                          label: lyricsSettings.prioritizeSyllableLyrics ? 'YES' : 'NO',
-                          backgroundColor: lyricsSettings.prioritizeSyllableLyrics
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          label: lyricsSettings.prioritizeSyllableLyrics
+                              ? 'YES'
+                              : 'NO',
+                          backgroundColor:
+                              lyricsSettings.prioritizeSyllableLyrics
                               ? theme.colorScheme.secondary
                               : retro.cardColor,
                           textColor: lyricsSettings.prioritizeSyllableLyrics
                               ? theme.colorScheme.onSecondary
                               : theme.colorScheme.onSurface,
                           onPressed: () {
-                            final next = !lyricsSettings.prioritizeSyllableLyrics;
-                            lyricsSettingsNotifier.setPrioritizeSyllableLyrics(next);
+                            final next =
+                                !lyricsSettings.prioritizeSyllableLyrics;
+                            lyricsSettingsNotifier.setPrioritizeSyllableLyrics(
+                              next,
+                            );
                             RetroToast.show(
                               context,
-                              next ? 'SYLLABLE LYRICS: PRIORITIZED' : 'STANDARD LINE LYRICS',
+                              next
+                                  ? 'SYLLABLE LYRICS: PRIORITIZED'
+                                  : 'STANDARD LINE LYRICS',
                               icon: 'check',
                             );
                           },
@@ -665,7 +842,7 @@ class SettingsScreen extends ConsumerWidget {
 
                   const SizedBox(height: 14),
                   Text(
-                    'ONLINE LYRIC PROVIDERS',
+                    'LYRIC PROVIDERS',
                     style: RetroTypography.pixelBadge(
                       color: theme.colorScheme.primary,
                       fontSize: 9.5,
@@ -673,7 +850,7 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 5),
                   Text(
-                    'Enabled providers are tried in order (top to bottom). Disable LRCLIB to skip it entirely.',
+                    'Selected providers are tried in order.',
                     style: RetroTypography.retroMono(
                       color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
                       fontSize: 13.5,
@@ -683,56 +860,68 @@ class SettingsScreen extends ConsumerWidget {
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
-                    children: [
-                      'LRCLIB',
-                      'LyricsPlus',
-                      'PaxSenix',
-                      'BetterLyrics',
-                      'SimpMusic',
-                      'KuGou',
-                      'Musixmatch',
-                    ].map((source) {
-                      final isSelected = lyricsSettings.enabledSources.contains(source);
-                      return GestureDetector(
-                        onTap: () {
-                          lyricsSettingsNotifier.toggleSource(source, !isSelected);
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? theme.colorScheme.primary.withValues(alpha: 0.18)
-                                : retro.cardColor,
-                            border: Border.all(
-                              color: isSelected ? theme.colorScheme.primary : retro.borderColor,
-                              width: isSelected ? 1.5 : 1.0,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              RetroIcon(
-                                isSelected ? 'check' : 'plus',
-                                size: 11,
-                                color: isSelected
-                                    ? theme.colorScheme.primary
-                                    : theme.colorScheme.onSurface,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
+                    children:
+                        [
+                          'LRCLIB',
+                          'LyricsPlus',
+                          'PaxSenix',
+                          'BetterLyrics',
+                          'SimpMusic',
+                          'KuGou',
+                          'Musixmatch',
+                        ].map((source) {
+                          final isSelected = lyricsSettings.enabledSources
+                              .contains(source);
+                          return GestureDetector(
+                            onTap: () {
+                              lyricsSettingsNotifier.toggleSource(
                                 source,
-                                style: RetroTypography.pixelBadge(
+                                !isSelected,
+                              );
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? theme.colorScheme.primary.withValues(
+                                        alpha: 0.18,
+                                      )
+                                    : retro.cardColor,
+                                border: Border.all(
                                   color: isSelected
                                       ? theme.colorScheme.primary
-                                      : theme.colorScheme.onSurface,
-                                  fontSize: 8.5,
+                                      : retro.borderColor,
+                                  width: isSelected ? 1.5 : 1.0,
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
-                      );
-                    }).toList(),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  RetroIcon(
+                                    isSelected ? 'check' : 'plus',
+                                    size: 11,
+                                    color: isSelected
+                                        ? theme.colorScheme.primary
+                                        : theme.colorScheme.onSurface,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    source,
+                                    style: RetroTypography.pixelBadge(
+                                      color: isSelected
+                                          ? theme.colorScheme.primary
+                                          : theme.colorScheme.onSurface,
+                                      fontSize: 8.5,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }).toList(),
                   ),
                 ],
               ],
@@ -743,9 +932,11 @@ class SettingsScreen extends ConsumerWidget {
 
           RetroCard(
             padding: const EdgeInsets.all(16),
-            title: 'LOCAL LRC STORAGE FOLDER',
+            title: 'LOCAL LYRICS',
             titleTrailing: RetroBadge(
-              text: lyricsSettings.localLrcFolderPath != null ? 'CUSTOM' : 'AUTO',
+              text: lyricsSettings.localLrcFolderPath != null
+                  ? 'CUSTOM'
+                  : 'AUTO',
               backgroundColor: lyricsSettings.localLrcFolderPath != null
                   ? theme.colorScheme.secondary
                   : retro.cardColor,
@@ -766,7 +957,10 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 12),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 9,
+                  ),
                   decoration: BoxDecoration(
                     color: retro.cardColor,
                     border: Border.all(color: retro.borderColor, width: 1.5),
@@ -778,14 +972,16 @@ class SettingsScreen extends ConsumerWidget {
                       Expanded(
                         child: Text(
                           lyricsSettings.localLrcFolderPath ??
-                              'Scan alongside audio files & app storage (Default)',
-                          style: RetroTypography.pixelBadge(
+                              'Song folders + app storage',
+                          style: RetroTypography.retroMono(
                             color: lyricsSettings.localLrcFolderPath != null
                                 ? theme.colorScheme.onSurface
-                                : theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                            fontSize: 9.0,
+                                : theme.colorScheme.onSurface.withValues(
+                                    alpha: 0.5,
+                                  ),
+                            fontSize: 15.5,
                           ),
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -799,19 +995,31 @@ class SettingsScreen extends ConsumerWidget {
                       child: RetroButton(
                         isCompact: true,
                         label: 'CHOOSE LRC FOLDER',
-                        icon: RetroIcon('folder', size: 13, color: theme.colorScheme.onPrimary),
+                        icon: RetroIcon(
+                          'folder',
+                          size: 13,
+                          color: theme.colorScheme.onPrimary,
+                        ),
                         backgroundColor: theme.colorScheme.primary,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
                         onPressed: () async {
                           try {
                             await PermissionHelper.requestStoragePermission();
                           } catch (_) {}
 
                           try {
-                            final picked = await FilePickerPlatform.instance.getDirectoryPath();
+                            final picked = await FilePickerPlatform.instance
+                                .getDirectoryPath();
                             if (picked != null && picked.isNotEmpty) {
-                              final normalized = FileScannerService.normalizeFolderPath(picked);
-                              await lyricsSettingsNotifier.setLocalLrcFolderPath(normalized);
+                              final normalized =
+                                  FileScannerService.normalizeFolderPath(
+                                    picked,
+                                  );
+                              await lyricsSettingsNotifier
+                                  .setLocalLrcFolderPath(normalized);
                               if (context.mounted) {
                                 RetroToast.show(
                                   context,
@@ -823,7 +1031,11 @@ class SettingsScreen extends ConsumerWidget {
                             }
                           } catch (e) {
                             if (context.mounted) {
-                              RetroToast.show(context, 'PICKER ERROR: $e', icon: 'close');
+                              RetroToast.show(
+                                context,
+                                'PICKER ERROR: $e',
+                                icon: 'close',
+                              );
                             }
                           }
                         },
@@ -834,11 +1046,20 @@ class SettingsScreen extends ConsumerWidget {
                       RetroButton(
                         isCompact: true,
                         label: 'RESET',
-                        icon: const RetroIcon('trash', size: 13, color: Colors.white),
+                        icon: const RetroIcon(
+                          'trash',
+                          size: 13,
+                          color: Colors.white,
+                        ),
                         backgroundColor: theme.colorScheme.error,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
                         onPressed: () async {
-                          await lyricsSettingsNotifier.setLocalLrcFolderPath(null);
+                          await lyricsSettingsNotifier.setLocalLrcFolderPath(
+                            null,
+                          );
                           if (context.mounted) {
                             RetroToast.show(
                               context,
@@ -854,34 +1075,31 @@ class SettingsScreen extends ConsumerWidget {
               ],
             ),
           ),
-
-          const SizedBox(height: 16),
-
-          // // ON-DEVICE AUDIO TAGGING
-          _buildSectionHeader(context, nextSection(), 'ON-DEVICE AUDIO TAGGING'),
+        ];
+      case _Page.tagging:
+        final aiSettings = ref.watch(aiSettingsProvider);
+        final aiSettingsNotifier = ref.read(aiSettingsProvider.notifier);
+        final taggerState = ref.watch(libraryTaggerProvider);
+        final taggerNotifier = ref.read(libraryTaggerProvider.notifier);
+        ref.watch(libraryProvider);
+        controls = [
           _buildOnDeviceAiSection(
-            context, ref, theme, retro,
-            aiSettings, aiSettingsNotifier,
-            taggerState, taggerNotifier,
+            context,
+            ref,
+            theme,
+            retro,
+            aiSettings,
+            aiSettingsNotifier,
+            taggerState,
+            taggerNotifier,
           ),
-
-          const SizedBox(height: 16),
-
-          // // AUDIO ENGINE
-          _buildSectionHeader(context, nextSection(), 'AUDIO ENGINE & SYSTEM'),
+        ];
+      case _Page.audio:
+        final spatialAudioState = ref.watch(spatialAudioProvider);
+        final spatialAudioNotifier = ref.read(spatialAudioProvider.notifier);
+        controls = [
           RetroCard(
             padding: const EdgeInsets.all(16),
-            title: 'DOLBY ATMOS & SPATIAL AUDIO',
-            titleTrailing: RetroBadge(
-              text: spatialAudioState.isEnabled ? 'ACTIVE' : 'OFF',
-              backgroundColor: spatialAudioState.isEnabled
-                  ? retro.accentGreen
-                  : retro.cardColor,
-              textColor: spatialAudioState.isEnabled
-                  ? Colors.black
-                  : theme.colorScheme.onSurface,
-              fontSize: 8.5,
-            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -893,14 +1111,14 @@ class SettingsScreen extends ConsumerWidget {
                       decoration: BoxDecoration(
                         color: spatialAudioState.isEnabled
                             ? (retro.isDark
-                                ? retro.cardColor
-                                : theme.colorScheme.primary)
+                                  ? retro.cardColor
+                                  : theme.colorScheme.primary)
                             : retro.cardColor,
                         border: Border.all(
                           color: spatialAudioState.isEnabled
                               ? (retro.isDark
-                                  ? retro.accentGreen
-                                  : theme.colorScheme.primary)
+                                    ? retro.accentGreen
+                                    : theme.colorScheme.primary)
                               : retro.borderColor,
                           width: 2.0,
                         ),
@@ -911,8 +1129,8 @@ class SettingsScreen extends ConsumerWidget {
                           size: 22,
                           color: spatialAudioState.isEnabled
                               ? (retro.isDark
-                                  ? retro.accentGreen
-                                  : theme.colorScheme.onPrimary)
+                                    ? retro.accentGreen
+                                    : theme.colorScheme.onPrimary)
                               : theme.colorScheme.onSurface,
                         ),
                       ),
@@ -923,7 +1141,7 @@ class SettingsScreen extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'DOLBY ATMOS & 3D VIRTUALIZER',
+                            '3D VIRTUALIZER',
                             style: RetroTypography.pixelBadge(
                               color: theme.colorScheme.onSurface,
                               fontSize: 10,
@@ -935,15 +1153,17 @@ class SettingsScreen extends ConsumerWidget {
                                 ? '${spatialAudioState.currentPreset} • ${(spatialAudioState.strength / 10).round()}%'
                                 : 'Hardware 3D virtualization disabled',
                             style: RetroTypography.retroMono(
-                              color: theme.colorScheme.onSurface
-                                  .withValues(alpha: 0.7),
+                              color: theme.colorScheme.onSurface.withValues(
+                                alpha: 0.7,
+                              ),
                               fontSize: 13,
                             ),
                           ),
                         ],
                       ),
                     ),
-                    Switch.adaptive(
+                    RetroSwitch(
+                      label: '3D virtualizer',
                       value: spatialAudioState.isEnabled,
                       activeTrackColor: retro.accentGreen,
                       onChanged: (val) async {
@@ -951,9 +1171,13 @@ class SettingsScreen extends ConsumerWidget {
                         if (context.mounted) {
                           RetroToast.show(
                             context,
-                            val ? 'SPATIAL AUDIO ENABLED' : 'SPATIAL AUDIO DISABLED',
+                            val
+                                ? 'SPATIAL AUDIO ENABLED'
+                                : 'SPATIAL AUDIO DISABLED',
                             icon: val ? 'check' : 'close',
-                            iconColor: val ? retro.accentGreen : retro.accentYellow,
+                            iconColor: val
+                                ? retro.accentGreen
+                                : retro.accentYellow,
                           );
                         }
                       },
@@ -961,43 +1185,41 @@ class SettingsScreen extends ConsumerWidget {
                   ],
                 ),
                 const SizedBox(height: 12),
-                Row(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: RetroButton(
-                        isCompact: true,
-                        label: 'OPEN SPATIAL STUDIO',
-                        backgroundColor: theme.colorScheme.primary,
-                        textColor: theme.colorScheme.onPrimary,
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => const SpatialAudioScreen(),
-                            ),
-                          );
-                        },
-                      ),
+                    RetroButton(
+                      isCompact: true,
+                      label: 'OPEN SPATIAL STUDIO',
+                      backgroundColor: theme.colorScheme.primary,
+                      textColor: theme.colorScheme.onPrimary,
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const SpatialAudioScreen(),
+                          ),
+                        );
+                      },
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: RetroButton(
-                        isCompact: true,
-                        label: 'SYSTEM DOLBY DSP',
-                        backgroundColor: retro.cardColor,
-                        textColor: theme.colorScheme.onSurface,
-                        onPressed: () async {
-                          final ok = await spatialAudioNotifier.openSystemSettings();
-                          if (!ok && context.mounted) {
-                            RetroToast.show(
-                              context,
-                              'SYSTEM AUDIO PANEL NOT FOUND',
-                              icon: 'alert',
-                              iconColor: retro.accentYellow,
-                            );
-                          }
-                        },
-                      ),
+                    const SizedBox(height: 10),
+                    RetroButton(
+                      isCompact: true,
+                      label: 'SYSTEM DOLBY DSP',
+                      backgroundColor: retro.cardColor,
+                      textColor: theme.colorScheme.onSurface,
+                      onPressed: () async {
+                        final ok = await spatialAudioNotifier
+                            .openSystemSettings();
+                        if (!ok && context.mounted) {
+                          RetroToast.show(
+                            context,
+                            'SYSTEM AUDIO PANEL NOT FOUND',
+                            icon: 'alert',
+                            iconColor: retro.accentYellow,
+                          );
+                        }
+                      },
                     ),
                   ],
                 ),
@@ -1059,14 +1281,49 @@ class SettingsScreen extends ConsumerWidget {
               ],
             ),
           ),
+        ];
+      case _Page.about:
+        final updateState = ref.watch(appUpdateProvider);
+        final updateNotifier = ref.read(appUpdateProvider.notifier);
+        Widget action(
+          String label,
+          String icon,
+          VoidCallback? onPressed, {
+          bool highlight = false,
+        }) {
+          final ink = highlight ? Colors.black : theme.colorScheme.onSurface;
+          return Expanded(
+            child: RetroButton(
+              isCompact: true,
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 10),
+              backgroundColor: highlight ? retro.accentYellow : retro.cardColor,
+              borderColor: retro.borderColor,
+              onPressed: onPressed,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  RetroIcon(icon, size: 15, color: ink),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: RetroTypography.pixelBadge(
+                        color: ink,
+                        fontSize: 8,
+                      ).copyWith(height: 1.4),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
 
-          const SizedBox(height: 16),
-
-          // // ABOUT & INFO
-          _buildSectionHeader(context, nextSection(), 'ABOUT & SYSTEM INFO'),
+        controls = [
           RetroCard(
             padding: const EdgeInsets.all(16),
-            title: 'ABOUT ${AppConstants.appName.toUpperCase()}',
+            title: updateState.hasUpdate ? 'NEW VERSION' : null,
             titleTrailing: updateState.hasUpdate
                 ? RetroBadge(
                     text: 'UPDATE v${updateState.latestRelease!.version}',
@@ -1106,171 +1363,104 @@ class SettingsScreen extends ConsumerWidget {
                 const SizedBox(height: 12),
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
                     color: retro.cardColor.withValues(alpha: 0.5),
-                    border: Border.all(color: retro.borderColor.withValues(alpha: 0.4), width: 1.0),
+                    border: Border.all(
+                      color: retro.borderColor.withValues(alpha: 0.4),
+                      width: 1.0,
+                    ),
                     borderRadius: BorderRadius.zero,
                   ),
                   child: Text(
                     'Pixelarticons (MIT) • Press Start 2P & VT323 (SIL OFL)\nPure 8-bit synthetic chiptune waveforms',
                     style: RetroTypography.retroMono(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
+                      color: theme.colorScheme.onSurface.withValues(
+                        alpha: 0.65,
+                      ),
                       fontSize: 13.5,
                       height: 1.35,
                     ),
                   ),
                 ),
                 const SizedBox(height: 14),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    RetroButton(
-                      isCompact: true,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                      icon: RetroIcon(
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      action(
+                        updateState.isChecking
+                            ? 'CHECKING...'
+                            : updateState.hasUpdate
+                            ? 'INSTALL v${updateState.latestRelease!.version}'
+                            : 'CHECK FOR UPDATES',
                         updateState.isChecking ? 'refresh' : 'arrow_down',
-                        size: 15,
-                        color: updateState.hasUpdate ? Colors.black : theme.colorScheme.onSurface,
-                      ),
-                      label: updateState.isChecking
-                          ? 'CHECKING...'
-                          : updateState.hasUpdate
-                              ? 'INSTALL v${updateState.latestRelease!.version}'
-                              : 'CHECK FOR UPDATES',
-                      backgroundColor: updateState.hasUpdate ? retro.accentYellow : retro.cardColor,
-                      textColor: updateState.hasUpdate ? Colors.black : theme.colorScheme.onSurface,
-                      borderColor: retro.borderColor,
-                      onPressed: updateState.isChecking
-                          ? null
-                          : () async {
-                              if (updateState.hasUpdate) {
-                                AppUpdateDialog.show(context);
-                                return;
-                              }
-                              final hasUpdate = await updateNotifier.checkForUpdate();
-                              if (!context.mounted) return;
-                              if (hasUpdate) {
-                                AppUpdateDialog.show(context);
-                              } else {
-                                final latestState = ref.read(appUpdateProvider);
-                                if (latestState.status == AppUpdateStatus.error &&
-                                    latestState.errorMessage != null) {
-                                  RetroToast.show(context, latestState.errorMessage!);
-                                } else {
-                                  RetroToast.show(
-                                    context,
-                                    'UP TO DATE (v${latestState.currentVersion})',
-                                    icon: 'check',
-                                    iconColor: retro.accentGreen,
-                                  );
+                        updateState.isChecking
+                            ? null
+                            : () async {
+                                if (updateState.hasUpdate) {
+                                  AppUpdateDialog.show(context);
+                                  return;
                                 }
-                              }
-                            },
-                    ),
-                    RetroButton(
-                      isCompact: true,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                      icon: const RetroIcon('info', size: 15),
-                      label: 'VIEW FEATURE TOUR',
-                      backgroundColor: retro.cardColor,
-                      textColor: theme.colorScheme.onSurface,
-                      borderColor: retro.borderColor,
-                      onPressed: () {
+                                final hasUpdate = await updateNotifier
+                                    .checkForUpdate();
+                                if (!context.mounted) return;
+                                if (hasUpdate) {
+                                  AppUpdateDialog.show(context);
+                                } else {
+                                  final latestState = ref.read(
+                                    appUpdateProvider,
+                                  );
+                                  if (latestState.status ==
+                                          AppUpdateStatus.error &&
+                                      latestState.errorMessage != null) {
+                                    RetroToast.show(
+                                      context,
+                                      latestState.errorMessage!,
+                                    );
+                                  } else {
+                                    RetroToast.show(
+                                      context,
+                                      'UP TO DATE (v${latestState.currentVersion})',
+                                      icon: 'check',
+                                      iconColor: retro.accentGreen,
+                                    );
+                                  }
+                                }
+                              },
+                        highlight: updateState.hasUpdate,
+                      ),
+                      const SizedBox(width: 8),
+                      action('VIEW FEATURE TOUR', 'info', () {
                         Navigator.of(context).push(
                           MaterialPageRoute(
-                            builder: (_) => const OnboardingScreen(isReplay: true),
+                            builder: (_) =>
+                                const OnboardingScreen(isReplay: true),
                           ),
                         );
-                      },
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 28),
-          Center(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Text(
-                  'Made with ',
-                  style: RetroTypography.pixelBadge(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.75),
-                    fontSize: 10.5,
-                  ),
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 4.0),
-                  child: RetroIcon(
-                    'heart_filled',
-                    size: 15,
-                    color: Color(0xFFE53935),
-                  ),
-                ),
-                Text(
-                  ' by Asrar',
-                  style: RetroTypography.pixelBadge(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.75),
-                    fontSize: 10.5,
+                      }),
+                    ],
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 32),
-        ],
+        ];
+    }
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          page.label,
+          style: RetroTypography.pixelHeader(
+            color: theme.colorScheme.onSurface,
+            fontSize: 13,
+          ),
+        ),
       ),
-    );
-  }
-
-  Widget _buildSectionHeader(BuildContext context, String number, String title) {
-    final theme = Theme.of(context);
-    final retro = context.retro;
-    return Padding(
-      padding: const EdgeInsets.only(top: 24, bottom: 12, left: 2, right: 2),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.primary,
-              border: Border.all(
-                color: theme.colorScheme.primary.computeLuminance() > 0.4
-                    ? retro.borderColor
-                    : theme.colorScheme.primary,
-                width: 1.5,
-              ),
-              borderRadius: BorderRadius.zero,
-            ),
-            child: Text(
-              number,
-              style: RetroTypography.pixelBadge(
-                color: theme.colorScheme.onPrimary,
-                fontSize: 8.5,
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Text(
-            title,
-            style: RetroTypography.pixelBadge(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.85),
-              fontSize: 10.5,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Container(
-              height: 1.5,
-              color: retro.borderColor.withValues(alpha: 0.25),
-            ),
-          ),
-        ],
-      ),
+      body: ListView(padding: const EdgeInsets.all(16), children: controls),
     );
   }
 
@@ -1289,151 +1479,68 @@ class SettingsScreen extends ConsumerWidget {
     final theme = Theme.of(context);
     final retro = context.retro;
 
-    final isBox = selectedStyle == 'BOX';
-    final isVinyl = selectedStyle == 'VINYL';
     final isCassette = selectedStyle == 'CASSETTE';
-    final hasRotation = isVinyl || isCassette;
+    final hasRotation = selectedStyle == 'VINYL' || isCassette;
+
+    Widget choice(String name, Widget icon, VoidCallback select) {
+      final selected = name == selectedStyle;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: selected,
+          child: Material(
+            color: selected
+                ? theme.colorScheme.primary.withValues(alpha: .14)
+                : retro.cardColor,
+            shape: RoundedRectangleBorder(
+              side: BorderSide(
+                color: selected ? theme.colorScheme.primary : retro.borderColor,
+                width: selected ? 2 : 1.5,
+              ),
+            ),
+            child: InkWell(
+              onTap: select,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 12,
+                  horizontal: 3,
+                ),
+                child: Column(
+                  children: [
+                    icon,
+                    const SizedBox(height: 9),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        name,
+                        style: RetroTypography.pixelBadge(
+                          color: theme.colorScheme.onSurface,
+                          fontSize: 9,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return RetroCard(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(12),
       title: title,
-      titleTrailing: RetroBadge(
-        text: selectedStyle,
-        backgroundColor: !isBox ? theme.colorScheme.primary : retro.cardColor,
-        textColor: !isBox ? theme.colorScheme.onPrimary : theme.colorScheme.onSurface,
-        fontSize: 8.5,
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              // 1. BOX Option
-              Expanded(
-                child: GestureDetector(
-                  onTap: onSelectBox,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-                    decoration: BoxDecoration(
-                      color: isBox
-                          ? theme.colorScheme.primary.withValues(alpha: 0.15)
-                          : retro.cardColor,
-                      border: Border.all(
-                        color: isBox ? theme.colorScheme.primary : retro.borderColor,
-                        width: isBox ? 2.0 : 1.5,
-                      ),
-                      borderRadius: BorderRadius.zero,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          width: 16,
-                          height: 16,
-                          decoration: BoxDecoration(
-                            color: retro.cardColor,
-                            border: Border.all(color: retro.borderColor, width: 1.2),
-                            borderRadius: BorderRadius.zero,
-                          ),
-                          child: const Center(
-                            child: RetroIcon('music', size: 10),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'BOX',
-                          style: RetroTypography.pixelBadge(
-                            color: isBox ? theme.colorScheme.primary : theme.colorScheme.onSurface,
-                            fontSize: 9.0,
-                          ),
-                        ),
-                        if (isBox) ...[
-                          const SizedBox(width: 3),
-                          RetroIcon('check', size: 11, color: theme.colorScheme.primary),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-
-              // 2. VINYL Option
-              Expanded(
-                child: GestureDetector(
-                  onTap: onSelectVinyl,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-                    decoration: BoxDecoration(
-                      color: isVinyl
-                          ? theme.colorScheme.primary.withValues(alpha: 0.15)
-                          : retro.cardColor,
-                      border: Border.all(
-                        color: isVinyl ? theme.colorScheme.primary : retro.borderColor,
-                        width: isVinyl ? 2.0 : 1.5,
-                      ),
-                      borderRadius: BorderRadius.zero,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        vinylIcon,
-                        const SizedBox(width: 4),
-                        Text(
-                          'VINYL',
-                          style: RetroTypography.pixelBadge(
-                            color: isVinyl ? theme.colorScheme.primary : theme.colorScheme.onSurface,
-                            fontSize: 9.0,
-                          ),
-                        ),
-                        if (isVinyl) ...[
-                          const SizedBox(width: 3),
-                          RetroIcon('check', size: 11, color: theme.colorScheme.primary),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-
-              // 3. CASSETTE Option
-              Expanded(
-                child: GestureDetector(
-                  onTap: onSelectCassette,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-                    decoration: BoxDecoration(
-                      color: isCassette
-                          ? theme.colorScheme.primary.withValues(alpha: 0.15)
-                          : retro.cardColor,
-                      border: Border.all(
-                        color: isCassette ? theme.colorScheme.primary : retro.borderColor,
-                        width: isCassette ? 2.0 : 1.5,
-                      ),
-                      borderRadius: BorderRadius.zero,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        cassetteIcon,
-                        const SizedBox(width: 4),
-                        Text(
-                          'CASSETTE',
-                          style: RetroTypography.pixelBadge(
-                            color: isCassette ? theme.colorScheme.primary : theme.colorScheme.onSurface,
-                            fontSize: 9.0,
-                          ),
-                        ),
-                        if (isCassette) ...[
-                          const SizedBox(width: 3),
-                          RetroIcon('check', size: 11, color: theme.colorScheme.primary),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+              choice('BOX', const RetroIcon('music', size: 18), onSelectBox),
+              const SizedBox(width: 8),
+              choice('VINYL', vinylIcon, onSelectVinyl),
+              const SizedBox(width: 8),
+              choice('CASSETTE', cassetteIcon, onSelectCassette),
             ],
           ),
           if (hasRotation) ...[
@@ -1455,12 +1562,16 @@ class SettingsScreen extends ConsumerWidget {
                   RetroIcon(
                     'refresh',
                     size: 16,
-                    color: isRotating ? theme.colorScheme.primary : theme.colorScheme.onSurface,
+                    color: isRotating
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.onSurface,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      isCassette ? 'ANIMATE SPOOLS ON PLAYBACK' : 'ROTATE VINYL ON PLAYBACK',
+                      isCassette
+                          ? 'ANIMATE SPOOLS ON PLAYBACK'
+                          : 'ROTATE VINYL ON PLAYBACK',
                       style: RetroTypography.pixelBadge(
                         color: theme.colorScheme.onSurface,
                         fontSize: 9.0,
@@ -1469,7 +1580,10 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   RetroButton(
                     isCompact: true,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
                     label: isRotating ? 'ENABLED' : 'DISABLED',
                     backgroundColor: isRotating
                         ? theme.colorScheme.primary
@@ -1489,29 +1603,25 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   Widget _buildSpecRow(BuildContext context, String label, String value) {
-    final theme = Theme.of(context);
+    final colors = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 150,
-            child: Text(
-              label,
-              style: RetroTypography.pixelBadge(
-                color: theme.colorScheme.primary,
-                fontSize: 9.5,
-              ),
+          Text(
+            label,
+            style: RetroTypography.pixelBadge(
+              color: colors.primary,
+              fontSize: 9,
             ),
           ),
-          Expanded(
-            child: Text(
-              value,
-              style: RetroTypography.retroMono(
-                color: theme.colorScheme.onSurface,
-                fontSize: 14.0,
-              ),
+          const SizedBox(height: 5),
+          Text(
+            value,
+            style: RetroTypography.retroMono(
+              color: colors.onSurface,
+              fontSize: 16,
             ),
           ),
         ],
@@ -1528,19 +1638,23 @@ class SettingsScreen extends ConsumerWidget {
       barrierDismissible: false,
       builder: (dialogCtx) => AlertDialog(
         backgroundColor: retro.cardColor,
-        shape: Border.all(
-          color: theme.colorScheme.primary,
-          width: 2.5,
-        ),
+        shape: Border.all(color: theme.colorScheme.primary, width: 2.5),
         title: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(5),
               decoration: BoxDecoration(
                 color: theme.colorScheme.primary.withValues(alpha: 0.2),
-                border: Border.all(color: theme.colorScheme.primary, width: 1.5),
+                border: Border.all(
+                  color: theme.colorScheme.primary,
+                  width: 1.5,
+                ),
               ),
-              child: RetroIcon('info', size: 20, color: theme.colorScheme.primary),
+              child: RetroIcon(
+                'info',
+                size: 20,
+                color: theme.colorScheme.primary,
+              ),
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -1616,13 +1730,6 @@ class SettingsScreen extends ConsumerWidget {
         // Master Toggle Card
         RetroCard(
           padding: const EdgeInsets.all(16),
-          title: 'ON-DEVICE AUDIO TAGGER',
-          titleTrailing: RetroBadge(
-            text: aiSettings.isAiEnabled ? 'ENABLED' : 'DISABLED',
-            backgroundColor: aiSettings.isAiEnabled ? retro.accentGreen : retro.cardColor,
-            textColor: aiSettings.isAiEnabled ? Colors.black : theme.colorScheme.onSurface,
-            fontSize: 8.5,
-          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1631,7 +1738,9 @@ class SettingsScreen extends ConsumerWidget {
                   RetroIcon(
                     'sparkles',
                     size: 20,
-                    color: aiSettings.isAiEnabled ? theme.colorScheme.primary : theme.colorScheme.onSurface,
+                    color: aiSettings.isAiEnabled
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.onSurface,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -1639,27 +1748,39 @@ class SettingsScreen extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'ENABLE SMART AUDIO TAGGING',
-                          style: RetroTypography.pixelBadge(color: theme.colorScheme.onSurface, fontSize: 10.0),
+                          'SMART TAGGING',
+                          style: RetroTypography.pixelBadge(
+                            color: theme.colorScheme.onSurface,
+                            fontSize: 10.0,
+                          ),
                         ),
                         const SizedBox(height: 3),
                         Text(
-                          'Analyzes local audio files with lightweight on-device DSP to detect mood, genre, and energy levels without external network dependencies.',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                          'Identify mood, genre and energy on this device. Your music stays offline.',
+                          style: RetroTypography.retroMono(
+                            fontSize: 16,
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.7,
+                            ),
                             height: 1.35,
                           ),
                         ),
                       ],
                     ),
                   ),
-                  Switch(
+                  RetroSwitch(
+                    label: 'Smart tagging',
                     value: aiSettings.isAiEnabled,
                     activeThumbColor: theme.colorScheme.primary,
-                    activeTrackColor: theme.colorScheme.primary.withValues(alpha: 0.3),
-                    inactiveThumbColor: theme.colorScheme.onSurface.withValues(alpha: 0.4),
-                    inactiveTrackColor: theme.colorScheme.onSurface.withValues(alpha: 0.1),
+                    activeTrackColor: theme.colorScheme.primary.withValues(
+                      alpha: 0.3,
+                    ),
+                    inactiveThumbColor: theme.colorScheme.onSurface.withValues(
+                      alpha: 0.4,
+                    ),
+                    inactiveTrackColor: theme.colorScheme.onSurface.withValues(
+                      alpha: 0.1,
+                    ),
                     onChanged: (_) => aiNotifier.toggleAiEnabled(),
                   ),
                 ],
@@ -1678,18 +1799,18 @@ class SettingsScreen extends ConsumerWidget {
               text: taggerState.isScanning
                   ? 'SCANNING'
                   : taggerState.taggedSongs.isNotEmpty
-                      ? '${taggerState.taggedSongs.length} TAGGED'
-                      : 'READY',
+                  ? '${taggerState.taggedSongs.length} TAGGED'
+                  : 'READY',
               backgroundColor: taggerState.isScanning
                   ? theme.colorScheme.primary
                   : taggerState.taggedSongs.isNotEmpty
-                      ? retro.accentGreen
-                      : retro.cardColor,
+                  ? retro.accentGreen
+                  : retro.cardColor,
               textColor: taggerState.isScanning
                   ? theme.colorScheme.onPrimary
                   : taggerState.taggedSongs.isNotEmpty
-                      ? Colors.black
-                      : theme.colorScheme.onSurface,
+                  ? Colors.black
+                  : theme.colorScheme.onSurface,
               fontSize: 8.5,
             ),
             child: Column(
@@ -1708,9 +1829,13 @@ class SettingsScreen extends ConsumerWidget {
                   ClipRRect(
                     borderRadius: BorderRadius.zero,
                     child: LinearProgressIndicator(
-                      value: taggerState.progress > 0 ? taggerState.progress : null,
+                      value: taggerState.progress > 0
+                          ? taggerState.progress
+                          : null,
                       minHeight: 6,
-                      backgroundColor: theme.colorScheme.onSurface.withValues(alpha: 0.1),
+                      backgroundColor: theme.colorScheme.onSurface.withValues(
+                        alpha: 0.1,
+                      ),
                       color: theme.colorScheme.primary,
                     ),
                   ),
@@ -1725,7 +1850,9 @@ class SettingsScreen extends ConsumerWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 10,
-                            color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.6,
+                            ),
                           ),
                         ),
                       ),
@@ -1733,9 +1860,18 @@ class SettingsScreen extends ConsumerWidget {
                       GestureDetector(
                         onTap: taggerNotifier.cancelScan,
                         child: const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 4, horizontal: 4),
-                          child: Text('CANCEL',
-                              style: TextStyle(color: Colors.red, fontSize: 11, fontWeight: FontWeight.bold)),
+                          padding: EdgeInsets.symmetric(
+                            vertical: 4,
+                            horizontal: 4,
+                          ),
+                          child: Text(
+                            'CANCEL',
+                            style: TextStyle(
+                              color: Colors.red,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -1750,7 +1886,8 @@ class SettingsScreen extends ConsumerWidget {
                           child: RetroButton(
                             label: 'SCAN LIBRARY',
                             icon: const RetroIcon('sparkles', size: 15),
-                            onPressed: () => taggerNotifier.startScan(libraryState.allSongs),
+                            onPressed: () =>
+                                taggerNotifier.startScan(libraryState.allSongs),
                           ),
                         ),
                       ),
@@ -1762,21 +1899,39 @@ class SettingsScreen extends ConsumerWidget {
                           backgroundColor: Colors.red.withValues(alpha: 0.1),
                           borderColor: Colors.red.withValues(alpha: 0.5),
                           textColor: Colors.red,
-                          icon: const RetroIcon('trash', size: 14, color: Colors.red),
-                          onPressed: () => _confirmClearAllTags(context, taggerNotifier),
+                          icon: const RetroIcon(
+                            'trash',
+                            size: 14,
+                            color: Colors.red,
+                          ),
+                          onPressed: () =>
+                              _confirmClearAllTags(context, taggerNotifier),
                         ),
                       ],
                     ],
                   ),
                 ],
-                if (taggerState.taggedSongs.isNotEmpty && !taggerState.isScanning) ...[
+                if (taggerState.taggedSongs.isNotEmpty &&
+                    !taggerState.isScanning) ...[
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 6,
                     runSpacing: 6,
                     children: [
-                      ...taggerState.availableMoods.take(4).map((m) => _buildTagChip(m, theme.colorScheme.primary, theme)),
-                      ...taggerState.availableGenres.take(4).map((g) => _buildTagChip(g, retro.accentGreen, theme)),
+                      ...taggerState.availableMoods
+                          .take(4)
+                          .map(
+                            (m) => _buildTagChip(
+                              m,
+                              theme.colorScheme.primary,
+                              theme,
+                            ),
+                          ),
+                      ...taggerState.availableGenres
+                          .take(4)
+                          .map(
+                            (g) => _buildTagChip(g, retro.accentGreen, theme),
+                          ),
                     ],
                   ),
                 ],
@@ -1808,7 +1963,9 @@ class SettingsScreen extends ConsumerWidget {
                           'Disk space occupied by leftover model files from legacy features. Tap to delete and reclaim space.',
                           style: TextStyle(
                             fontSize: 11,
-                            color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.7,
+                            ),
                           ),
                         ),
                       ),
@@ -1819,8 +1976,13 @@ class SettingsScreen extends ConsumerWidget {
                         borderColor: Colors.red.withValues(alpha: 0.6),
                         textColor: Colors.red,
                         label: 'DELETE ALL',
-                        icon: const RetroIcon('trash', size: 14, color: Colors.red),
-                        onPressed: () => _confirmDeleteAllModels(context, aiNotifier),
+                        icon: const RetroIcon(
+                          'trash',
+                          size: 14,
+                          color: Colors.red,
+                        ),
+                        onPressed: () =>
+                            _confirmDeleteAllModels(context, aiNotifier),
                       ),
                     ],
                   ),
@@ -1843,19 +2005,31 @@ class SettingsScreen extends ConsumerWidget {
       ),
       child: Text(
         label.toUpperCase(),
-        style: TextStyle(fontSize: 9, color: color, fontWeight: FontWeight.w700),
+        style: TextStyle(
+          fontSize: 9,
+          color: color,
+          fontWeight: FontWeight.w700,
+        ),
       ),
     );
   }
 
-  Future<void> _confirmClearAllTags(BuildContext context, LibraryTaggerNotifier notifier) async {
+  Future<void> _confirmClearAllTags(
+    BuildContext context,
+    LibraryTaggerNotifier notifier,
+  ) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('CLEAR ALL AI TAGS?'),
-        content: const Text('This will remove all mood, genre and energy tags generated for your library. The library can be re-scanned at any time.'),
+        content: const Text(
+          'This will remove all mood, genre and energy tags generated for your library. The library can be re-scanned at any time.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('CANCEL')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('CANCEL'),
+          ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('CLEAR', style: TextStyle(color: Colors.red)),
@@ -1865,7 +2039,6 @@ class SettingsScreen extends ConsumerWidget {
     );
     if (confirmed == true) await notifier.clearAllTags();
   }
-
 
   Future<void> _confirmDeleteAllModels(
     BuildContext context,
@@ -1880,7 +2053,10 @@ class SettingsScreen extends ConsumerWidget {
         shape: Border.all(color: Colors.red.withValues(alpha: 0.8), width: 2.0),
         title: Text(
           'DELETE ALL AI MODELS?',
-          style: RetroTypography.pixelHeader(color: theme.colorScheme.onSurface, fontSize: 12),
+          style: RetroTypography.pixelHeader(
+            color: theme.colorScheme.onSurface,
+            fontSize: 12,
+          ),
         ),
         content: const Text(
           'This will permanently delete all downloaded Hugging Face model weights from device storage and free up space.',
@@ -1893,7 +2069,10 @@ class SettingsScreen extends ConsumerWidget {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('DELETE ALL', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+            child: const Text(
+              'DELETE ALL',
+              style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
+            ),
           ),
         ],
       ),
@@ -1908,505 +2087,182 @@ class SettingsScreen extends ConsumerWidget {
   }
 }
 
-class _PaletteSelectionCard extends ConsumerWidget {
-  const _PaletteSelectionCard();
+class _Picker extends StatelessWidget {
+  const _Picker({
+    required this.label,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+    required this.dropdownKey,
+  });
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final isDark = ref.watch(themeProvider);
-    final paletteState = ref.watch(paletteProvider);
-    final paletteNotifier = ref.read(paletteProvider.notifier);
-    final theme = Theme.of(context);
-    final retro = context.retro;
-
-    final palettes = isDark ? RetroColors.darkPalettes : RetroColors.lightPalettes;
-    final activeId = isDark ? paletteState.darkPaletteId : paletteState.lightPaletteId;
-    final safeActiveId = palettes.any((p) => p.id == activeId) ? activeId : palettes.first.id;
-    final activePalette = palettes.firstWhere((p) => p.id == safeActiveId);
-
-    return RetroCard(
-      padding: const EdgeInsets.all(16),
-      title: 'COLOR PALETTE',
-      titleTrailing: RetroBadge(
-        text: isDark ? 'DARK PALETTES' : 'LIGHT PALETTES',
-        backgroundColor: retro.cardColor,
-        textColor: theme.colorScheme.primary,
-        fontSize: 8.5,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'COLOR PALETTES',
-            style: RetroTypography.pixelBadge(
-              color: theme.colorScheme.primary,
-              fontSize: 8.5,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Select handcrafted ${isDark ? "dark" : "light"} 8-bit color ways with tailored accent hues',
-            style: RetroTypography.retroMono(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-              fontSize: 13.5,
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // Active palette preview card
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: retro.cardColor,
-              border: Border.all(
-                color: retro.borderColor,
-                width: 1.5,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      activePalette.name,
-                      style: RetroTypography.pixelHeader(
-                        color: theme.colorScheme.primary,
-                        fontSize: 12.0,
-                      ),
-                    ),
-                    RetroBadge(
-                      text: isDark ? 'DARK MODE' : 'LIGHT MODE',
-                      backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.2),
-                      textColor: theme.colorScheme.primary,
-                      fontSize: 7.5,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: activePalette.swatchColors.map((color) {
-                    return Expanded(
-                      child: Container(
-                        height: 22,
-                        margin: const EdgeInsets.symmetric(horizontal: 2),
-                        decoration: BoxDecoration(
-                          color: color,
-                          border: Border.all(
-                            color: retro.borderColor,
-                            width: 1.5,
-                          ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // Dropdown selector
-          Text(
-            'SELECT ${isDark ? "DARK" : "LIGHT"} PALETTE',
-            style: RetroTypography.pixelBadge(
-              color: theme.colorScheme.onSurface,
-              fontSize: 8.5,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            decoration: BoxDecoration(
-              color: retro.cardColor,
-              border: Border.all(
-                color: retro.borderColor,
-                width: retro.borderWidth,
-              ),
-            ),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                key: const ValueKey('palette_dropdown'),
-                value: safeActiveId,
-                isExpanded: true,
-                dropdownColor: retro.cardColor,
-                borderRadius: BorderRadius.zero,
-                icon: RetroIcon(
-                  'chevron_down',
-                  size: 14,
-                  color: theme.colorScheme.primary,
-                ),
-                selectedItemBuilder: (context) {
-                  return palettes.map((p) {
-                    return Row(
-                      children: [
-                        _buildSwatchBox(p, retro),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            p.name,
-                            style: RetroTypography.pixelBadge(
-                              color: theme.colorScheme.onSurface,
-                              fontSize: 10.0,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        RetroBadge(
-                          text: 'ACTIVE',
-                          backgroundColor: theme.colorScheme.primary,
-                          textColor: theme.colorScheme.onPrimary,
-                          fontSize: 7.5,
-                        ),
-                      ],
-                    );
-                  }).toList();
-                },
-                items: palettes.map((p) {
-                  final isSelected = p.id == safeActiveId;
-                  return DropdownMenuItem<String>(
-                    value: p.id,
-                    child: Row(
-                      children: [
-                        _buildSwatchBox(p, retro),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                p.name,
-                                style: RetroTypography.pixelBadge(
-                                  color: isSelected
-                                      ? theme.colorScheme.primary
-                                      : theme.colorScheme.onSurface,
-                                  fontSize: 9.5,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                isSelected
-                                    ? 'Currently Applied'
-                                    : (isDark ? 'Dark Mode Palette' : 'Light Mode Palette'),
-                                style: RetroTypography.retroMono(
-                                  color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                                  fontSize: 11.5,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (isSelected)
-                          RetroBadge(
-                            text: 'ACTIVE',
-                            backgroundColor: theme.colorScheme.primary,
-                            textColor: theme.colorScheme.onPrimary,
-                            fontSize: 7.5,
-                          ),
-                      ],
-                    ),
-                  );
-                }).toList(),
-                onChanged: (newId) {
-                  if (newId == null) return;
-                  final selected = palettes.firstWhere((p) => p.id == newId);
-                  if (isDark) {
-                    paletteNotifier.setDarkPalette(selected.id);
-                  } else {
-                    paletteNotifier.setLightPalette(selected.id);
-                  }
-                  RetroToast.show(
-                    context,
-                    'APPLIED PALETTE: ${selected.name}',
-                    icon: 'sparkles',
-                  );
-                },
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSwatchBox(RetroPaletteData p, RetroThemeTokens retro) {
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.25),
-        border: Border.all(
-          color: retro.borderColor.withValues(alpha: 0.5),
-          width: 1.0,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: p.swatchColors
-            .map((color) => Container(
-                  width: 14,
-                  height: 14,
-                  margin: const EdgeInsets.symmetric(horizontal: 1.5),
-                  decoration: BoxDecoration(
-                    color: color,
-                    border: Border.all(
-                      color: Colors.black.withValues(alpha: 0.4),
-                      width: 1.0,
-                    ),
-                    borderRadius: BorderRadius.zero,
-                  ),
-                ))
-            .toList(),
-      ),
-    );
-  }
-}
-
-class _AppFontSelectionCard extends ConsumerStatefulWidget {
-  const _AppFontSelectionCard();
-
-  @override
-  ConsumerState<_AppFontSelectionCard> createState() => _AppFontSelectionCardState();
-}
-
-class _AppFontSelectionCardState extends ConsumerState<_AppFontSelectionCard> {
-  bool _isExpanded = false;
+  final String label;
+  final String value;
+  final List<DropdownMenuItem<String>> options;
+  final ValueChanged<String> onChanged;
+  final Key dropdownKey;
 
   @override
   Widget build(BuildContext context) {
-    final activeFontFamily = ref.watch(fontProvider);
-    final fontNotifier = ref.read(fontProvider.notifier);
-    final theme = Theme.of(context);
-    final retro = context.retro;
-
-    final fonts = RetroTypography.availableFonts;
-    final activeOption = RetroTypography.currentFontOption;
-
-    return RetroCard(
-      padding: const EdgeInsets.all(16),
-      title: 'APP FONT',
-      titleTrailing: RetroBadge(
-        text: activeOption.displayName.toUpperCase(),
-        backgroundColor: retro.accentYellow,
-        textColor: Colors.black,
-        fontSize: 8.0,
-      ),
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'TYPOGRAPHY STYLE',
+            label,
             style: RetroTypography.pixelBadge(
-              color: theme.colorScheme.primary,
+              color: colors.onSurface.withValues(alpha: .75),
               fontSize: 8.5,
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            'Select your retro typeface for headers, titles, badges, and interface text',
-            style: RetroTypography.retroMono(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-              fontSize: 13.5,
+          DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              key: dropdownKey,
+              value: value,
+              isExpanded: true,
+              dropdownColor: context.retro.cardColor,
+              icon: RetroIcon('chevron_down', size: 16, color: colors.primary),
+              itemHeight: null,
+              items: options,
+              onChanged: (id) {
+                if (id != null && id != value) onChanged(id);
+              },
             ),
           ),
-          const SizedBox(height: 12),
-
-          // Live Font Preview Box
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: retro.cardColor,
-              border: Border.all(
-                color: theme.colorScheme.primary.withValues(alpha: 0.6),
-                width: 1.5,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'PREVIEW // ${activeOption.displayName.toUpperCase()}',
-                      style: RetroTypography.pixelBadge(
-                        color: theme.colorScheme.primary,
-                        fontSize: 8.0,
-                      ),
-                    ),
-                    RetroBadge(
-                      text: activeOption.category,
-                      backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.2),
-                      textColor: theme.colorScheme.primary,
-                      fontSize: 7.0,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '8-BIT STEREO HI-RES AUDIO',
-                  style: TextStyle(
-                    fontFamily: activeOption.fontFamily,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.bold,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'The quick brown fox jumps over 1337 lazy dogs • 0123456789',
-                  style: TextStyle(
-                    fontFamily: activeOption.fontFamily,
-                    fontSize: 11.5,
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.85),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // Toggle Expand / Collapse Button
-          GestureDetector(
-            onTap: () => setState(() => _isExpanded = !_isExpanded),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-              decoration: BoxDecoration(
-                color: _isExpanded
-                    ? theme.colorScheme.primary.withValues(alpha: 0.2)
-                    : retro.cardColor,
-                border: Border.all(
-                  color: _isExpanded ? theme.colorScheme.primary : retro.borderColor,
-                  width: 1.5,
-                ),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  RetroIcon(
-                    _isExpanded ? 'arrow_up' : 'chevron_down',
-                    size: 14,
-                    color: theme.colorScheme.primary,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    _isExpanded ? 'COLLAPSE FONT LIST' : 'SELECT APP FONT (${fonts.length} AVAILABLE)',
-                    style: RetroTypography.pixelBadge(
-                      color: theme.colorScheme.onSurface,
-                      fontSize: 9.0,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          if (_isExpanded) ...[
-            const SizedBox(height: 14),
-            // List of fonts
-            ...fonts.map((font) {
-              final isSelected = font.fontFamily == activeFontFamily;
-              return GestureDetector(
-                onTap: () {
-                  fontNotifier.setFont(font.fontFamily);
-                  RetroToast.show(
-                    context,
-                    'APP FONT: ${font.displayName.toUpperCase()}',
-                    icon: 'check',
-                    iconColor: retro.accentGreen,
-                  );
-                },
-                child: Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? theme.colorScheme.primary.withValues(alpha: 0.16)
-                        : retro.cardColor,
-                    border: Border.all(
-                      color: isSelected ? theme.colorScheme.primary : retro.borderColor,
-                      width: isSelected ? 2.5 : 1.5,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    font.displayName,
-                                    style: TextStyle(
-                                      fontFamily: font.fontFamily,
-                                      fontSize: 13.0,
-                                      fontWeight: FontWeight.bold,
-                                      color: isSelected
-                                          ? theme.colorScheme.primary
-                                          : theme.colorScheme.onSurface,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                RetroBadge(
-                                  text: font.category,
-                                  backgroundColor: isSelected
-                                      ? theme.colorScheme.primary.withValues(alpha: 0.25)
-                                      : theme.colorScheme.surface,
-                                  textColor: isSelected
-                                      ? theme.colorScheme.primary
-                                      : theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                                  fontSize: 7.0,
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              font.description,
-                              style: RetroTypography.retroMono(
-                                color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                                fontSize: 12.0,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              'ABCDEFGHIJK 0123456789 ♪ ♫',
-                              style: TextStyle(
-                                fontFamily: font.fontFamily,
-                                fontSize: 10.5,
-                                color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      RetroBadge(
-                        text: isSelected ? 'ACTIVE' : 'SELECT',
-                        backgroundColor: isSelected ? theme.colorScheme.primary : retro.cardColor,
-                        textColor: isSelected ? theme.colorScheme.onPrimary : theme.colorScheme.onSurface,
-                        fontSize: 8.0,
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }),
-          ],
         ],
       ),
     );
   }
 }
 
+class _PalettePicker extends ConsumerWidget {
+  const _PalettePicker();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final dark = ref.watch(themeProvider);
+    final state = ref.watch(paletteProvider);
+    final palettes = dark
+        ? RetroColors.darkPalettes
+        : RetroColors.lightPalettes;
+    final id = dark ? state.darkPaletteId : state.lightPaletteId;
+    final active = palettes.firstWhere(
+      (p) => p.id == id,
+      orElse: () => palettes.first,
+    );
+    return _Picker(
+      dropdownKey: const ValueKey('palette_dropdown'),
+      label: dark ? 'DARK PALETTES' : 'LIGHT PALETTES',
+      value: active.id,
+      options: [
+        for (final palette in palettes)
+          DropdownMenuItem(
+            value: palette.id,
+            child: Row(
+              children: [
+                for (final color in palette.swatchColors)
+                  Container(
+                    width: 15,
+                    height: 18,
+                    margin: const EdgeInsets.only(right: 2),
+                    decoration: BoxDecoration(
+                      color: color,
+                      border: Border.all(
+                        color: context.retro.borderColor.withValues(alpha: .45),
+                      ),
+                    ),
+                  ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    palette.name,
+                    style: RetroTypography.pixelBadge(
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontSize: 9.5,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+      onChanged: (id) {
+        final notifier = ref.read(paletteProvider.notifier);
+        if (dark) {
+          notifier.setDarkPalette(id);
+        } else {
+          notifier.setLightPalette(id);
+        }
+        final selected = palettes.firstWhere((p) => p.id == id);
+        RetroToast.show(
+          context,
+          'APPLIED PALETTE: ${selected.name}',
+          icon: 'sparkles',
+        );
+      },
+    );
+  }
+}
+
+class _FontPicker extends ConsumerWidget {
+  const _FontPicker();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final active = ref.watch(fontProvider);
+    const fonts = RetroTypography.availableFonts;
+    return _Picker(
+      dropdownKey: const ValueKey('font_dropdown'),
+      label: 'APP FONT',
+      value: active,
+      options: [
+        for (final font in fonts)
+          DropdownMenuItem(
+            value: font.fontFamily,
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 78,
+                  child: Text(
+                    'Aa',
+                    style: TextStyle(
+                      fontFamily: font.fontFamily,
+                      fontSize: RetroTypography.isModernSans(font.fontFamily)
+                          ? 24
+                          : 18,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    font.displayName,
+                    style: TextStyle(
+                      fontFamily: font.fontFamily,
+                      fontWeight: FontWeight.bold,
+                      fontSize: RetroTypography.isModernSans(font.fontFamily)
+                          ? 16
+                          : 10,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+      onChanged: (family) {
+        ref.read(fontProvider.notifier).setFont(family);
+        final font = fonts.firstWhere((f) => f.fontFamily == family);
+        RetroToast.show(
+          context,
+          'APP FONT: ${font.displayName.toUpperCase()}',
+          icon: 'check',
+          iconColor: context.retro.accentGreen,
+        );
+      },
+    );
+  }
+}

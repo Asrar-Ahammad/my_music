@@ -184,13 +184,14 @@ class PlayerNotifier extends Notifier<PlayerStateModel> {
       state = state.copyWith(volume: vol);
     });
 
-      _playbackSub = handler.playbackState.listen((ps) {
+    _playbackSub = handler.playbackState.listen((ps) {
       final isShuffle = ps.shuffleMode == AudioServiceShuffleMode.all;
       final loopMode = switch (ps.repeatMode) {
         AudioServiceRepeatMode.one => RetroLoopMode.one,
         AudioServiceRepeatMode.all || AudioServiceRepeatMode.group => RetroLoopMode.all,
         _ => RetroLoopMode.off,
       };
+      if (state.isShuffle == isShuffle && state.loopMode == loopMode) return;
       state = state.copyWith(
         isShuffle: isShuffle,
         loopMode: loopMode,

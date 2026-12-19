@@ -441,6 +441,12 @@ class MainActivity : AudioServiceActivity() {
                 equalizerBandGains = bandGains
             }
 
+            // Remember the playback session without attaching an unused DSP effect.
+            if (!enabled) {
+                releaseEqualizer()
+                currentEqualizerSessionId = sessionId
+                return true
+            }
             if (equalizer != null && currentEqualizerSessionId == sessionId) {
                 equalizer?.enabled = equalizerEnabledState
                 applyEqualizerBands()
@@ -462,6 +468,10 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun setEqualizerEnabled(enabled: Boolean) {
+        if (currentEqualizerSessionId > 0 && (!enabled || equalizer == null)) {
+            initEqualizer(currentEqualizerSessionId, enabled, equalizerBandGains)
+            return
+        }
         equalizerEnabledState = enabled
         try {
             equalizer?.enabled = enabled
@@ -554,8 +564,16 @@ class MainActivity : AudioServiceActivity() {
         spatialStrengthState = strength
         spatialModeState = mode
 
+        if (!enabled) {
+            releaseSpatialAudio()
+            // The system audio settings panel also needs this ID while disabled.
+            currentSpatialSessionId = sessionId
+            return true
+        }
         if (sessionId == 0 || (sessionId == currentSpatialSessionId && virtualizer != null)) {
-            setSpatialAudioEnabled(enabled)
+            try {
+                virtualizer?.enabled = enabled
+            } catch (_: Exception) {}
             setSpatialAudioStrength(strength)
             setSpatialAudioMode(mode)
             return true
@@ -576,6 +594,10 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun setSpatialAudioEnabled(enabled: Boolean) {
+        if (currentSpatialSessionId > 0 && (!enabled || virtualizer == null)) {
+            initSpatialAudio(currentSpatialSessionId, enabled, spatialStrengthState, spatialModeState)
+            return
+        }
         spatialEnabledState = enabled
         try {
             virtualizer?.enabled = enabled

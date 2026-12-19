@@ -15,6 +15,7 @@ import '../../widgets/retro_badge.dart';
 import '../../widgets/retro_button.dart';
 import '../../widgets/retro_card.dart';
 import '../../widgets/retro_icon.dart';
+import '../../widgets/retro_switch.dart';
 import '../../widgets/retro_scanline_overlay.dart';
 import '../../widgets/retro_toast.dart';
 
@@ -457,7 +458,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         ],
                       ),
                     ),
-                    Switch.adaptive(
+                    RetroSwitch(
+                      label: 'Fetch all audio and music',
                       value: _fetchAllAudio,
                       activeTrackColor: retro.accentGreen,
                       onChanged: (val) => _handleToggleFetchAll(val),

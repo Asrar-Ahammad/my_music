@@ -82,10 +82,13 @@ class _RetroMusicAppState extends ConsumerState<RetroMusicApp> with WidgetsBindi
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final handler = ref.read(audioHandlerProvider);
+    handler.setAppVisible(state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.inactive);
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.detached) {
-      ref.read(audioHandlerProvider).saveCurrentPlaybackState();
+      handler.saveCurrentPlaybackState();
     }
   }
 

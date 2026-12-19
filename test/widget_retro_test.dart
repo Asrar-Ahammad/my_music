@@ -13,6 +13,7 @@ import 'package:my_music/domain/models/playlist.dart';
 import 'package:my_music/domain/models/recently_played_item.dart';
 import 'package:my_music/domain/models/song.dart';
 import 'package:my_music/presentation/providers/recently_played_provider.dart';
+import 'package:my_music/presentation/providers/ai_settings_provider.dart';
 import 'package:my_music/presentation/screens/library/widgets/recently_played_grid.dart';
 import 'package:my_music/data/repositories/settings_repository.dart';
 import 'package:my_music/data/services/audio_player_handler.dart';
@@ -61,6 +62,7 @@ import 'package:my_music/presentation/widgets/retro_volume_slider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:my_music/presentation/widgets/retro_refresh_indicator.dart';
 import 'package:my_music/presentation/widgets/retro_slider.dart';
+import 'package:my_music/presentation/widgets/retro_switch.dart';
 import 'package:my_music/presentation/widgets/shuffle_options_sheet.dart';
 import 'package:my_music/main.dart';
 
@@ -1569,6 +1571,55 @@ Hm-mm, hm-mm
       expect(find.text('RESCANNING...'), findsNothing);
     });
 
+    testWidgets('Settings groups open and return on narrow phones', (tester) async {
+      tester.view.physicalSize = const Size(320, 680);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            aiSettingsProvider.overrideWith(_SettingsTags.new),
+            settingsRepositoryProvider.overrideWithValue(MockSettingsRepository()),
+            themeProvider.overrideWith(MockThemeNotifier.new),
+            libraryProvider.overrideWith(MockLibraryNotifier.new),
+          ],
+          child: MaterialApp(
+            theme: RetroTheme.lightTheme(),
+            home: const SettingsScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      const destinations = {
+        'COVER ART': 'MINIPLAYER COVER ART',
+        'SPATIAL AUDIO': 'OPEN SPATIAL STUDIO',
+        'SYNCED LYRICS': 'ONLINE LYRICS',
+        'MUSIC LIBRARY': 'IMPORT MUSIC',
+        'AUDIO TAGGING': 'SMART TAGGING',
+        'ABOUT & UPDATES': 'VIEW FEATURE TOUR',
+      };
+      for (final entry in destinations.entries) {
+        final row = find.text(entry.key);
+        await tester.ensureVisible(row);
+        await tester.pumpAndSettle();
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+        expect(find.text(entry.value), findsOneWidget);
+        if (entry.key == 'ABOUT & UPDATES') {
+          final update = tester.getRect(find.widgetWithText(RetroButton, 'CHECK FOR UPDATES'));
+          final tour = tester.getRect(find.widgetWithText(RetroButton, 'VIEW FEATURE TOUR'));
+          expect(update.top, tour.top);
+          expect(update.size, tour.size);
+          expect(update.right, lessThan(tour.left));
+        }
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.text('SETTINGS'), findsOneWidget);
+        expect(row.hitTestable(), findsOneWidget);
+      }
+    });
+
     testWidgets('SettingsScreen allows selecting MiniPlayer cover art style (BOX vs VINYL) and conditional rotation', (tester) async {
       final mockSettings = MockSettingsRepository();
 
@@ -1586,6 +1637,11 @@ Hm-mm, hm-mm
           ),
         ),
       );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(find.text('COVER ART'), 200);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('COVER ART'));
       await tester.pumpAndSettle();
 
       // Scroll to ensure MINIPLAYER COVER ART card is visible
@@ -2094,6 +2150,11 @@ Hm-mm, hm-mm
       );
       await tester.pumpAndSettle();
 
+      await tester.scrollUntilVisible(find.text('COVER ART'), 200);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('COVER ART'));
+      await tester.pumpAndSettle();
+
       final vinylIcons = find.byWidgetPredicate(
         (w) => w is RetroIcon && w.iconName == 'vinyl' && w.size == 18,
       );
@@ -2101,7 +2162,7 @@ Hm-mm, hm-mm
       expect(vinylIcons, findsNWidgets(2));
     });
 
-    testWidgets('SettingsScreen App Font card expands, lists fonts, and selects font', (tester) async {
+    testWidgets('SettingsScreen font picker previews all fonts and persists the selection', (tester) async {
       tester.view.physicalSize = const Size(800, 2000);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
@@ -2127,17 +2188,13 @@ Hm-mm, hm-mm
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('APPEARANCE & THEME'), findsOneWidget);
+      expect(find.text('APPEARANCE'), findsOneWidget);
       expect(find.text('APP FONT'), findsOneWidget);
-      expect(find.text('TYPOGRAPHY STYLE'), findsOneWidget);
-
-      final expandBtn = find.text('SELECT APP FONT (3 AVAILABLE)');
-      expect(expandBtn, findsOneWidget);
-
-      await tester.tap(expandBtn);
+      final fontPicker = find.byKey(const ValueKey('font_dropdown'));
+      expect(fontPicker, findsOneWidget);
+      await tester.tap(fontPicker);
       await tester.pumpAndSettle();
 
-      expect(find.text('COLLAPSE FONT LIST'), findsOneWidget);
       expect(find.text('Press Start 2P'), findsWidgets);
       expect(find.text('Satoshi'), findsWidgets);
       expect(find.text('Gotham'), findsWidgets);
@@ -2455,7 +2512,7 @@ Hm-mm, hm-mm
       expect(find.text('PLAY ALL'), findsNothing);
     });
 
-    testWidgets('SettingsScreen renders COLOR PALETTE card and allows selecting Dark and Light palettes', (tester) async {
+    testWidgets('SettingsScreen allows selecting dark and light palettes', (tester) async {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -2470,10 +2527,6 @@ Hm-mm, hm-mm
         ),
       );
 
-      // Scroll down to COLOR PALETTE card and ensure dropdown is fully visible
-      await tester.drag(find.byType(ListView).first, const Offset(0, -350));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const ValueKey('palette_dropdown')));
       await tester.pumpAndSettle();
       expect(find.text('DARK PALETTES'), findsOneWidget);
       expect(find.byKey(const ValueKey('palette_dropdown')), findsOneWidget);
@@ -2493,17 +2546,7 @@ Hm-mm, hm-mm
       // Tap on JET BLACK option
       await tester.tap(find.text('JET BLACK').last);
       await tester.pumpAndSettle();
-
-      // Scroll up to VISUAL THEME card and switch to LIGHT mode
-      await tester.drag(find.byType(ListView).first, const Offset(0, 500));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('LIGHT RETRO'));
-      await tester.pumpAndSettle();
-
-      // Scroll back down to COLOR PALETTE dropdown
-      await tester.drag(find.byType(ListView).first, const Offset(0, -350));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const ValueKey('palette_dropdown')));
       await tester.pumpAndSettle();
       expect(find.text('LIGHT PALETTES'), findsOneWidget);
 
@@ -4018,7 +4061,7 @@ Hm-mm, hm-mm
       expect(find.text('STAGE 5/6'), findsOneWidget);
 
       // Find switch
-      final switchFinder = find.byType(Switch);
+      final switchFinder = find.byType(RetroSwitch);
       expect(switchFinder, findsOneWidget);
 
       // Tap switch to turn ON -> Confirmation dialog should appear
@@ -4119,6 +4162,11 @@ Hm-mm, hm-mm
       );
       await tester.pumpAndSettle();
 
+      await tester.scrollUntilVisible(find.text('MUSIC LIBRARY'), 200);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('MUSIC LIBRARY'));
+      await tester.pumpAndSettle();
+
       final toggleLabel = find.text('FETCH ALL AUDIO & MUSIC');
       await tester.scrollUntilVisible(toggleLabel, 300);
       expect(toggleLabel, findsOneWidget);
@@ -4126,7 +4174,7 @@ Hm-mm, hm-mm
       // Find Switch
       final switchFinder = find.descendant(
         of: find.ancestor(of: toggleLabel, matching: find.byType(Container)).first,
-        matching: find.byType(Switch),
+        matching: find.byType(RetroSwitch),
       );
       expect(switchFinder, findsOneWidget);
       await tester.ensureVisible(switchFinder);
@@ -4166,6 +4214,11 @@ Hm-mm, hm-mm
           ),
         ),
       );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(find.text('ABOUT & UPDATES'), 200);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ABOUT & UPDATES'));
       await tester.pumpAndSettle();
 
       // Scroll to About section
@@ -4818,4 +4871,9 @@ class MockCustomLyricsForWidgetTest extends LyricsNotifier {
 
   @override
   LyricsState build() => custom;
+}
+
+class _SettingsTags extends AiSettingsNotifier {
+  @override
+  AiSettingsState build() => const AiSettingsState();
 }
