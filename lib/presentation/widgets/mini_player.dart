@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/retro_theme.dart';
 import '../../core/theme/retro_typography.dart';
+import '../../core/theme/material_theme.dart';
 import '../providers/font_provider.dart';
 import '../providers/player_provider.dart';
 import '../screens/home_scaffold.dart';
@@ -30,7 +31,7 @@ class MiniPlayer extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final playerState = ref.watch(playerProvider);
+    final playerState = ref.watch(transportProvider);
     final activeFont = ref.watch(fontProvider);
     final isSatoshi = RetroTypography.isSatoshi(activeFont);
     final currentSong = playerState.currentSong;
@@ -45,35 +46,42 @@ class MiniPlayer extends ConsumerWidget {
     final totalMs = playerState.duration.inMilliseconds > 0
         ? playerState.duration.inMilliseconds
         : 1;
-    final curMs = playerState.position.inMilliseconds.clamp(0, totalMs);
-    final progress = (curMs / totalMs).clamp(0.0, 1.0);
+    final isMd3 = Theme.of(context).extension<MaterialThemeTokens>() != null;
 
-
-    final titleStyle = isSatoshi
-        ? TextStyle(
-            fontFamily: 'Satoshi',
+    final titleStyle = isMd3
+        ? (theme.textTheme.titleSmall ?? const TextStyle()).copyWith(
+            fontWeight: FontWeight.w600,
             color: theme.colorScheme.onSurface,
-            fontSize: 15.0,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.15,
           )
-        : RetroTypography.pixelBadge(
-            color: theme.colorScheme.onSurface,
-            fontSize: 10,
-          );
+        : (isSatoshi
+            ? TextStyle(
+                fontFamily: 'Satoshi',
+                color: theme.colorScheme.onSurface,
+                fontSize: 15.0,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.15,
+              )
+            : RetroTypography.pixelBadge(
+                color: theme.colorScheme.onSurface,
+                fontSize: 10,
+              ));
 
-    final artistStyle = isSatoshi
-        ? TextStyle(
-            fontFamily: 'Satoshi',
-            color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-            fontSize: 12.0,
-            fontWeight: FontWeight.w500,
-            letterSpacing: 0.1,
+    final artistStyle = isMd3
+        ? (theme.textTheme.bodySmall ?? const TextStyle()).copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
           )
-        : RetroTypography.retroMono(
-            color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-            fontSize: 13,
-          );
+        : (isSatoshi
+            ? TextStyle(
+                fontFamily: 'Satoshi',
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                fontSize: 12.0,
+                fontWeight: FontWeight.w500,
+                letterSpacing: 0.1,
+              )
+            : RetroTypography.retroMono(
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                fontSize: 13,
+              ));
 
 
     return GestureDetector(
@@ -117,25 +125,37 @@ class MiniPlayer extends ConsumerWidget {
       child: Container(
         height: 64,
         decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
+          color: isMd3 ? context.md3.surfaceContainer : theme.colorScheme.surface,
+          border: isMd3
+              ? Border(
+                  top: BorderSide(
+                    color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                    width: 0.5,
+                  ),
+                )
+              : null,
         ),
         child: Column(
           children: [
-            // Top progress bar (solid 2.5px height)
+            // Top progress bar
             SizedBox(
-              height: 3,
+              height: isMd3 ? 2.5 : 3.0,
               width: double.infinity,
               child: Stack(
                 children: [
-                  Container(color: retro.cardColor),
-                  // AnimatedContainer interpolates width between position ticks
-                  // for smooth 120Hz progress without visible jumps.
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    curve: Curves.linear,
-                    width: MediaQuery.of(context).size.width * progress,
-                    color: theme.colorScheme.primary,
+                  Container(
+                    color: isMd3 ? theme.colorScheme.surfaceContainerHighest : retro.cardColor,
                   ),
+                  Consumer(builder: (context, ref, _) {
+                    final position = ref.watch(playerProvider.select((s) => s.position));
+                    final progress = position.inMilliseconds.clamp(0, totalMs) / totalMs;
+                    return AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.linear,
+                      width: MediaQuery.of(context).size.width * progress,
+                      color: theme.colorScheme.primary,
+                    );
+                  }),
                 ],
               ),
             ),

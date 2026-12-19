@@ -71,13 +71,18 @@ void main() {
     // In unselected mode, check icon should NOT be present
     expect(find.byIcon(Icons.check), findsNothing);
 
-    // The animated container box should have retro.cardColor and retro.borderColor
-    final containerFinder = find.byType(AnimatedContainer);
-    expect(containerFinder, findsWidgets);
-
-    final animatedContainer = tester.widget<AnimatedContainer>(containerFinder.last);
-    final decoration = animatedContainer.decoration as BoxDecoration;
-    expect(decoration.color, equals(const Color(0xFF181818))); // retro.cardColor in Jet Black
-    expect(decoration.border, isNotNull);
+    final tile = find.byType(RetroSongTile);
+    final retro = tester.element(tile).retro;
+    final checkbox = find.descendant(
+      of: tile,
+      matching: find.byWidgetPredicate((widget) =>
+          widget is Container &&
+          widget.constraints == const BoxConstraints.tightFor(width: 26, height: 26)),
+    );
+    expect(checkbox, findsOneWidget);
+    final box = tester.widget<Container>(checkbox).decoration as BoxDecoration;
+    expect(box.color, retro.cardColor);
+    expect(box.border, Border.all(color: retro.borderColor, width: 2));
+    expect(retro.borderColor, isNot(retro.cardColor));
   });
 }

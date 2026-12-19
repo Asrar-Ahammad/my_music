@@ -4,8 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/retro_theme.dart';
 import '../../data/services/storage_service.dart';
 import '../../domain/models/playlist.dart';
+import '../providers/app_update_provider.dart';
 import '../providers/navigation_provider.dart';
 import '../providers/player_provider.dart';
+import '../providers/theme_style_provider.dart';
+import '../widgets/app_update_dialog.dart';
 import '../widgets/mini_player.dart';
 import '../widgets/morphing_album_art.dart';
 import '../widgets/retro_icon.dart';
@@ -171,7 +174,16 @@ class HomeScaffoldState extends ConsumerState<HomeScaffold>
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkRestoreNowPlaying();
+      _checkForAppUpdateOnLaunch();
     });
+  }
+
+  Future<void> _checkForAppUpdateOnLaunch() async {
+    if (!mounted) return;
+    final hasUpdate = await ref.read(appUpdateProvider.notifier).checkForUpdate(silent: true);
+    if (hasUpdate && mounted) {
+      AppUpdateDialog.show(context);
+    }
   }
 
   void _checkRestoreNowPlaying() {
@@ -252,9 +264,10 @@ class HomeScaffoldState extends ConsumerState<HomeScaffold>
     final retro = context.retro;
     final theme = Theme.of(context);
     final isNothing = context.isNothingTheme;
+    final themeStyle = ref.watch(themeStyleProvider);
+    final isModern = themeStyle.isModern;
     final currentTab = ref.watch(homeTabProvider);
-    final playerState = ref.watch(playerProvider);
-    final currentSong = playerState.currentSong;
+    final currentSong = ref.watch(playerProvider.select((s) => s.currentSong));
 
     final screenHeight = MediaQuery.of(context).size.height;
     final screenWidth = MediaQuery.of(context).size.width;
@@ -361,7 +374,8 @@ class HomeScaffoldState extends ConsumerState<HomeScaffold>
         child: ColoredBox(
           color: theme.scaffoldBackgroundColor,
           child: RetroScanlineOverlay(
-            opacity: 0.03,
+            // Scanlines are a retro-only aesthetic; disable in Material mode
+            opacity: isModern ? 0.0 : 0.03,
             child: Stack(
             children: [
               Scaffold(
@@ -371,79 +385,116 @@ class HomeScaffoldState extends ConsumerState<HomeScaffold>
                   children: [
                     persistentMiniPlayer,
 
-                          // Bottom Navigation
-                          Container(
-                            decoration: BoxDecoration(
-                              border: Border(
-                                top: BorderSide(
-                                  color: isNothing ? context.nothing.dividerColor : retro.borderColor,
-                                  width: isNothing ? 0.5 : retro.borderWidth,
-                                ),
-                              ),
-                            ),
-                            child: BottomNavigationBar(
-                              currentIndex: currentTab,
-                              onTap: (index) {
-                                if (currentTab == 0 && index == 0) {
-                                  _libraryKey.currentState?.popToRoot();
-                                } else if (currentTab == 1 && index == 1) {
-                                  _playlistsKey.currentState?.popToRoot();
-                                } else if (currentTab == 2 && index == 2) {
-                                  _searchKey.currentState?.popToRoot();
-                                  _searchKey.currentState?.focusSearchInput();
-                                }
-                                // Tapping the search icon from any other tab also
-                                // focuses the input once the tab transition settles.
-                                if (index == 2 && currentTab != 2) {
-                                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                                    _searchKey.currentState?.focusSearchInput();
-                                  });
-                                }
-                                ref.read(homeTabProvider.notifier).setTab(index);
-                              },
-                              items: [
-                                BottomNavigationBarItem(
-                                  icon: Padding(
-                                    padding: const EdgeInsets.only(bottom: 4),
-                                    child: RetroIcon(
-                                      'music',
-                                      size: 20,
-                                      color: currentTab == 0
-                                          ? theme.colorScheme.primary
-                                          : (theme.bottomNavigationBarTheme.unselectedItemColor ?? (isNothing ? theme.colorScheme.onSurface.withValues(alpha: 0.4) : retro.borderColor)),
-                                    ),
-                                  ),
-                                  label: isNothing ? 'Library' : 'LIBRARY',
-                                ),
-                                BottomNavigationBarItem(
-                                  icon: Padding(
-                                    padding: const EdgeInsets.only(bottom: 4),
-                                    child: RetroIcon(
-                                      'folder',
-                                      size: 20,
-                                      color: currentTab == 1
-                                          ? theme.colorScheme.primary
-                                          : (theme.bottomNavigationBarTheme.unselectedItemColor ?? (isNothing ? theme.colorScheme.onSurface.withValues(alpha: 0.4) : retro.borderColor)),
-                                    ),
-                                  ),
-                                  label: isNothing ? 'Playlists' : 'PLAYLISTS',
-                                ),
-                                BottomNavigationBarItem(
-                                  icon: Padding(
-                                    padding: const EdgeInsets.only(bottom: 4),
-                                    child: RetroIcon(
-                                      'search',
-                                      size: 20,
-                                      color: currentTab == 2
-                                          ? theme.colorScheme.primary
-                                          : (theme.bottomNavigationBarTheme.unselectedItemColor ?? (isNothing ? theme.colorScheme.onSurface.withValues(alpha: 0.4) : retro.borderColor)),
-                                    ),
-                                  ),
-                                  label: isNothing ? 'Search' : 'SEARCH',
-                                ),
-                              ],
+                    if (isModern)
+                      // ── MD3 NavigationBar ──────────────────────────────
+                      NavigationBar(
+                        selectedIndex: currentTab,
+                        onDestinationSelected: (index) {
+                          if (currentTab == 0 && index == 0) {
+                            _libraryKey.currentState?.popToRoot();
+                          } else if (currentTab == 1 && index == 1) {
+                            _playlistsKey.currentState?.popToRoot();
+                          } else if (currentTab == 2 && index == 2) {
+                            _searchKey.currentState?.popToRoot();
+                            _searchKey.currentState?.focusSearchInput();
+                          }
+                          if (index == 2 && currentTab != 2) {
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              _searchKey.currentState?.focusSearchInput();
+                            });
+                          }
+                          ref.read(homeTabProvider.notifier).setTab(index);
+                        },
+                        destinations: const [
+                          NavigationDestination(
+                            icon: Icon(Icons.library_music_outlined),
+                            selectedIcon: Icon(Icons.library_music),
+                            label: 'Library',
+                          ),
+                          NavigationDestination(
+                            icon: Icon(Icons.queue_music_outlined),
+                            selectedIcon: Icon(Icons.queue_music),
+                            label: 'Playlists',
+                          ),
+                          NavigationDestination(
+                            icon: Icon(Icons.search_outlined),
+                            selectedIcon: Icon(Icons.search),
+                            label: 'Search',
+                          ),
+                        ],
+                      )
+                    else
+                      // ── Retro BottomNavigationBar ──────────────────────
+                      Container(
+                        decoration: BoxDecoration(
+                          border: Border(
+                            top: BorderSide(
+                              color: isNothing ? context.nothing.dividerColor : retro.borderColor,
+                              width: isNothing ? 0.5 : retro.borderWidth,
                             ),
                           ),
+                        ),
+                        child: BottomNavigationBar(
+                          currentIndex: currentTab,
+                          onTap: (index) {
+                            if (currentTab == 0 && index == 0) {
+                              _libraryKey.currentState?.popToRoot();
+                            } else if (currentTab == 1 && index == 1) {
+                              _playlistsKey.currentState?.popToRoot();
+                            } else if (currentTab == 2 && index == 2) {
+                              _searchKey.currentState?.popToRoot();
+                              _searchKey.currentState?.focusSearchInput();
+                            }
+                            if (index == 2 && currentTab != 2) {
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                _searchKey.currentState?.focusSearchInput();
+                              });
+                            }
+                            ref.read(homeTabProvider.notifier).setTab(index);
+                          },
+                          items: [
+                            BottomNavigationBarItem(
+                              icon: Padding(
+                                padding: const EdgeInsets.only(bottom: 4),
+                                child: RetroIcon(
+                                  'music',
+                                  size: 20,
+                                  color: currentTab == 0
+                                      ? theme.colorScheme.primary
+                                      : (theme.bottomNavigationBarTheme.unselectedItemColor ?? (isNothing ? theme.colorScheme.onSurface.withValues(alpha: 0.4) : retro.borderColor)),
+                                ),
+                              ),
+                              label: isNothing ? 'Library' : 'LIBRARY',
+                            ),
+                            BottomNavigationBarItem(
+                              icon: Padding(
+                                padding: const EdgeInsets.only(bottom: 4),
+                                child: RetroIcon(
+                                  'folder',
+                                  size: 20,
+                                  color: currentTab == 1
+                                      ? theme.colorScheme.primary
+                                      : (theme.bottomNavigationBarTheme.unselectedItemColor ?? (isNothing ? theme.colorScheme.onSurface.withValues(alpha: 0.4) : retro.borderColor)),
+                                ),
+                              ),
+                              label: isNothing ? 'Playlists' : 'PLAYLISTS',
+                            ),
+                            BottomNavigationBarItem(
+                              icon: Padding(
+                                padding: const EdgeInsets.only(bottom: 4),
+                                child: RetroIcon(
+                                  'search',
+                                  size: 20,
+                                  color: currentTab == 2
+                                      ? theme.colorScheme.primary
+                                      : (theme.bottomNavigationBarTheme.unselectedItemColor ?? (isNothing ? theme.colorScheme.onSurface.withValues(alpha: 0.4) : retro.borderColor)),
+                                ),
+                              ),
+                              label: isNothing ? 'Search' : 'SEARCH',
+                            ),
+                          ],
+                        ),
+                      ),
                         ],
                       ),
               ),

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/theme/retro_theme.dart';
 import '../../core/theme/retro_typography.dart';
+import '../../core/theme/material_theme.dart';
 import 'retro_icon.dart';
 
 /// An 8-bit retro styled pull-to-refresh indicator.
@@ -165,10 +166,13 @@ class RetroRefreshIndicatorState extends State<RetroRefreshIndicator>
                     ? 12.0
                     : (pullDistance > 0 ? (pullDistance * 0.5 - 20).clamp(-50.0, 14.0) : -60.0);
 
+                final isMd3 = context.isMd3;
                 final isNothing = context.isNothingTheme;
                 final accentColor = (isArmed || isRefreshing)
                     ? theme.colorScheme.primary
-                    : (isNothing ? context.nothing.borderColor : retro.borderColor);
+                    : (isMd3
+                        ? theme.colorScheme.outlineVariant
+                        : (isNothing ? context.nothing.borderColor : retro.borderColor));
                 final iconColor = (isArmed || isRefreshing)
                     ? theme.colorScheme.primary
                     : theme.colorScheme.onSurface;
@@ -180,22 +184,24 @@ class RetroRefreshIndicatorState extends State<RetroRefreshIndicator>
                   child: Center(
                     child: Container(
                       padding: EdgeInsets.symmetric(
-                        horizontal: isNothing ? 16 : 14,
-                        vertical: isNothing ? 10 : 8,
+                        horizontal: (isMd3 || isNothing) ? 16 : 14,
+                        vertical: (isMd3 || isNothing) ? 10 : 8,
                       ),
                       decoration: BoxDecoration(
-                        color: isNothing
-                            ? (theme.brightness == Brightness.dark ? const Color(0xFF242424) : const Color(0xFFEEEEEE))
-                            : retro.cardColor,
+                        color: isMd3
+                            ? theme.colorScheme.surfaceContainerHigh
+                            : (isNothing
+                                ? (theme.brightness == Brightness.dark ? const Color(0xFF242424) : const Color(0xFFEEEEEE))
+                                : retro.cardColor),
                         border: Border.all(
                           color: accentColor,
-                          width: isNothing ? 0.5 : retro.borderWidth,
+                          width: (isMd3 || isNothing) ? 1.0 : retro.borderWidth,
                         ),
-                        borderRadius: isNothing ? BorderRadius.circular(999) : BorderRadius.zero,
-                        boxShadow: isNothing
+                        borderRadius: (isMd3 || isNothing) ? BorderRadius.circular(999) : BorderRadius.zero,
+                        boxShadow: (isMd3 || isNothing)
                             ? [
                                 BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.15),
+                                  color: Colors.black.withValues(alpha: isMd3 ? 0.08 : 0.15),
                                   blurRadius: 10,
                                   offset: const Offset(0, 4),
                                 ),
@@ -216,21 +222,26 @@ class RetroRefreshIndicatorState extends State<RetroRefreshIndicator>
                           const SizedBox(width: 10),
                           Text(
                             isRefreshing
-                                ? (isNothing ? 'Rescanning...' : 'RESCANNING...')
+                                ? (isMd3 ? 'Rescanning...' : (isNothing ? 'Rescanning...' : 'RESCANNING...'))
                                 : isArmed
-                                    ? (isNothing ? 'Release to rescan' : 'RELEASE TO RESCAN')
-                                    : (isNothing ? 'Pull to rescan' : 'PULL TO RESCAN'),
-                            style: isNothing
-                                ? TextStyle(
-                                    fontFamily: 'Geist',
+                                    ? (isMd3 ? 'Release to rescan' : (isNothing ? 'Release to rescan' : 'RELEASE TO RESCAN'))
+                                    : (isMd3 ? 'Pull to rescan' : (isNothing ? 'Pull to rescan' : 'PULL TO RESCAN')),
+                            style: isMd3
+                                ? theme.textTheme.labelMedium?.copyWith(
                                     color: iconColor,
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w500,
+                                    fontWeight: FontWeight.w600,
                                   )
-                                : RetroTypography.pixelBadge(
-                                    color: iconColor,
-                                    fontSize: 9,
-                                  ),
+                                : (isNothing
+                                    ? TextStyle(
+                                        fontFamily: 'Geist',
+                                        color: iconColor,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w500,
+                                      )
+                                    : RetroTypography.pixelBadge(
+                                        color: iconColor,
+                                        fontSize: 9,
+                                      )),
                           ),
                         ],
                       ),

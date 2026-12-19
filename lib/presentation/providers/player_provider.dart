@@ -141,12 +141,13 @@ class PlayerNotifier extends Notifier<PlayerStateModel> {
     });
 
     _stateSub = handler.playerStateStream.listen((ps) {
+      final queue = handler.songQueue;
       final isPlaying = ps.playing && ps.processingState != ProcessingState.completed;
       state = state.copyWith(
         isPlaying: isPlaying,
         currentSong: handler.currentSong ?? state.currentSong,
         currentIndex: handler.currentIndex >= 0 ? handler.currentIndex : state.currentIndex,
-        queue: handler.songQueue.isNotEmpty ? handler.songQueue : state.queue,
+        queue: queue.isNotEmpty ? queue : state.queue,
       );
     });
 
@@ -154,18 +155,19 @@ class PlayerNotifier extends Notifier<PlayerStateModel> {
       // ── Record listening event for the PREVIOUS song ──────────────────────
       _flushCurrentSession(handler);
 
-      if (idx != null && idx >= 0 && idx < handler.songQueue.length) {
+      final queue = handler.songQueue;
+      if (idx != null && idx >= 0 && idx < queue.length) {
         state = state.copyWith(
           currentIndex: idx,
-          currentSong: handler.songQueue[idx],
-          queue: handler.songQueue,
+          currentSong: queue[idx],
+          queue: queue,
         );
         // ── Start tracking the NEW song ───────────────────────────────────
-        _startSession(handler.songQueue[idx]);
+        _startSession(queue[idx]);
       } else if (handler.currentSong != null) {
         state = state.copyWith(
           currentSong: handler.currentSong,
-          queue: handler.songQueue,
+          queue: queue,
         );
         _startSession(handler.currentSong!);
       }
@@ -287,7 +289,6 @@ class PlayerNotifier extends Notifier<PlayerStateModel> {
   }) async {
     if (songs.isEmpty) return;
     final shuffled = List<Song>.from(songs)..shuffle();
-    await _handler.setShuffle(true);
     await playSong(
       shuffled.first,
       queue: shuffled,
@@ -509,10 +510,6 @@ class PlayerNotifier extends Notifier<PlayerStateModel> {
   void shuffleAll(List<Song> allSongs) {
     if (allSongs.isEmpty) return;
     final shuffled = List<Song>.from(allSongs)..shuffle();
-    if (!_handler.isShuffle) {
-      _handler.setShuffle(true);
-      state = state.copyWith(isShuffle: true);
-    }
     playSong(shuffled.first, queue: shuffled, originalQueue: allSongs, isShuffle: true);
   }
 
@@ -522,10 +519,6 @@ class PlayerNotifier extends Notifier<PlayerStateModel> {
         .toList();
     if (albumSongs.isEmpty) return;
     final shuffled = List<Song>.from(albumSongs)..shuffle();
-    if (!_handler.isShuffle) {
-      _handler.setShuffle(true);
-      state = state.copyWith(isShuffle: true);
-    }
     playSong(shuffled.first, queue: shuffled, originalQueue: albumSongs, isShuffle: true);
   }
 
@@ -535,10 +528,6 @@ class PlayerNotifier extends Notifier<PlayerStateModel> {
         .toList();
     if (artistSongs.isEmpty) return;
     final shuffled = List<Song>.from(artistSongs)..shuffle();
-    if (!_handler.isShuffle) {
-      _handler.setShuffle(true);
-      state = state.copyWith(isShuffle: true);
-    }
     playSong(shuffled.first, queue: shuffled, originalQueue: artistSongs, isShuffle: true);
   }
 
@@ -587,3 +576,13 @@ final audioHandlerProvider = Provider<AudioPlayerHandler>((ref) {
 });
 
 final playerProvider = NotifierProvider<PlayerNotifier, PlayerStateModel>(PlayerNotifier.new);
+
+// Keep transport controls independent of the high-frequency playback clock.
+final transportProvider = Provider<PlayerStateModel>((ref) {
+  ref.watch(playerProvider.select((s) => (
+    s.currentSong, s.isPlaying, s.duration, s.queue, s.currentIndex,
+    s.loopMode, s.isShuffle, s.sleepTimerRemaining, s.volume,
+    s.currentPlaylistId, s.userQueueCount,
+  )));
+  return ref.read(playerProvider);
+});

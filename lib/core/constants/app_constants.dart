@@ -3,8 +3,14 @@ class AppConstants {
   AppConstants._();
 
   static const String appName = "MyMusic";
-  static const String appVersion = "2.2.0";
+  static const String appVersion = "2.6.0";
   static const String appTagline = "OFFLINE HI-RES AUDIO";
+
+  // GitHub Releases (In-App Updater)
+  static const String githubRepoOwner = "Asrar-Ahammad";
+  static const String githubRepoName = "my_music";
+  static const String githubLatestReleaseUrl =
+      "https://api.github.com/repos/$githubRepoOwner/$githubRepoName/releases/latest";
 
   // Hive Box Names
   static const String settingsBox = "retro_settings_box";

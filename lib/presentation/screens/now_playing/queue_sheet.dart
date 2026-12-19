@@ -196,7 +196,7 @@ class _QueueSheetState extends ConsumerState<QueueSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final playerState = ref.watch(playerProvider);
+    final playerState = ref.watch(transportProvider);
     final activeFont = ref.watch(fontProvider);
     final isSatoshi = RetroTypography.isSatoshi(activeFont);
     final playerNotifier = ref.read(playerProvider.notifier);

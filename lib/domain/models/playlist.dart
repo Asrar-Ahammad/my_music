@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'song.dart';
 
 class Playlist {
@@ -41,15 +43,28 @@ class Playlist {
   /// 2. Resiliently looks up songs by ID, URI, or filename.
   /// 3. Returns the cover art of the first song with valid artwork.
   String? resolveArtPath(List<Song> librarySongs) {
-    if (customArtPath != null && customArtPath!.trim().isNotEmpty) {
-      return customArtPath!.trim();
+    final custom = customArtPath?.trim();
+    if (custom != null && custom.isNotEmpty) {
+      final uri = Uri.tryParse(custom);
+      // Assets and provider URLs are resolved by the image loader.
+      if (custom.startsWith('assets/') ||
+          (uri != null && uri.hasScheme && uri.scheme.length > 1 && !uri.isScheme('file'))) {
+        return custom;
+      }
+      try {
+        final file = uri != null && uri.isScheme('file') ? File.fromUri(uri) : File(custom);
+        if (file.existsSync()) return custom;
+      } on UnsupportedError {
+        // Platforms without local file access delegate to the image loader.
+        return custom;
+      } on ArgumentError {
+        // Malformed local file URI. Fall through to track artwork.
+      } on FileSystemException {
+        // The image is no longer accessible.
+      }
     }
 
-    if (librarySongs.isEmpty || songIds.isEmpty) {
-      return (customArtPath != null && customArtPath!.trim().isNotEmpty)
-          ? customArtPath!.trim()
-          : null;
-    }
+    if (librarySongs.isEmpty || songIds.isEmpty) return null;
 
     final idMap = <String, Song>{};
     final uriMap = <String, Song>{};
@@ -84,11 +99,6 @@ class Playlist {
           }
         }
       }
-    }
-
-    // If customArtPath was set but couldn't be checked synchronously, return it
-    if (customArtPath != null && customArtPath!.trim().isNotEmpty) {
-      return customArtPath!.trim();
     }
 
     return null;

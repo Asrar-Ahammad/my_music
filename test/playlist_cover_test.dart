@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:my_music/data/services/audio_player_handler.dart';
@@ -78,6 +80,26 @@ void main() {
 
       final art = playlist.resolveArtPath([song1, song2]);
       expect(art, 'assets/album_art/custom.png');
+    });
+
+    test('local cover takes precedence until the file is removed', () async {
+      final dir = await Directory.systemTemp.createTemp('playlist-cover-');
+      addTearDown(() => dir.delete(recursive: true));
+      final cover = await File('${dir.path}/cover.png').create();
+      final playlist = Playlist(
+        id: 'local',
+        name: 'Local',
+        songIds: [song1.id],
+        createdAt: DateTime.now(),
+        customArtPath: cover.path,
+      );
+      expect(playlist.resolveArtPath([song1]), cover.path);
+      final fileUri = playlist.copyWith(customArtPath: cover.uri.toString());
+      expect(fileUri.resolveArtPath([song1]), cover.uri.toString());
+      await cover.delete();
+      expect(fileUri.resolveArtPath([song1]), song1.artPath);
+      expect(playlist.resolveArtPath([song1]), song1.artPath);
+      expect(playlist.resolveArtPath([]), isNull);
     });
 
     test('resolveArtPath falls back to songs if customArtPath file does not exist', () {

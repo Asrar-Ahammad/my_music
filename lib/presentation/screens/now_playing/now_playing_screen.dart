@@ -322,7 +322,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen>
 
   @override
   Widget build(BuildContext context) {
-    final playerState = ref.watch(playerProvider);
+    final playerState = ref.watch(transportProvider);
     final activeFont = ref.watch(fontProvider);
     final isSatoshi = RetroTypography.isSatoshi(activeFont);
     final playerNotifier = ref.read(playerProvider.notifier);
@@ -832,11 +832,11 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen>
           SizedBox(height: gapBelowLyrics),
 
           // Seek Bar
-          RetroSlider(
-            position: playerState.position,
+          Consumer(builder: (context, ref, _) => RetroSlider(
+            position: ref.watch(playerProvider.select((s) => s.position)),
             duration: playerState.duration,
             onSeek: (newPos) => playerNotifier.seek(newPos),
-          ),
+          )),
 
           SizedBox(height: gapBelowSlider),
 
@@ -1066,11 +1066,11 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen>
                 const SizedBox(height: 8),
 
                 // Seek bar
-                RetroSlider(
-                  position: playerState.position,
+                Consumer(builder: (context, ref, _) => RetroSlider(
+                  position: ref.watch(playerProvider.select((s) => s.position)),
                   duration: playerState.duration,
                   onSeek: (newPos) => playerNotifier.seek(newPos),
-                ),
+                )),
                 const SizedBox(height: 8),
 
                 // Primary Playback Controls

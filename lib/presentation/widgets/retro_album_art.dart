@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../../core/theme/retro_theme.dart';
 import '../../core/theme/retro_typography.dart';
+import '../../core/theme/material_theme.dart';
 import 'retro_icon.dart';
 
 // ---------------------------------------------------------------------------
@@ -92,24 +93,61 @@ class RetroAlbumArt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isMd3 = Theme.of(context).extension<MaterialThemeTokens>() != null;
     final retro = context.retro;
     final isNothing = context.isNothingTheme;
-    final isModern = isNothing;
+    final isModern = isNothing || isMd3;
 
     final borderC = borderColor ??
-        (isNothing ? context.nothing.borderColor : retro.borderColor);
-    final borderW = borderWidth ?? (isNothing ? 0.5 : 0.0);
+        (isMd3
+            ? theme.colorScheme.outlineVariant
+            : (isNothing ? context.nothing.borderColor : retro.borderColor));
+    final borderW = borderWidth ?? ((isMd3 || isNothing) ? 0.0 : 0.0);
     final bgC = backgroundColor ??
-        (isNothing ? theme.colorScheme.surface : retro.cardColor);
+        (isMd3
+            ? theme.colorScheme.surfaceContainerHigh
+            : (isNothing ? theme.colorScheme.surface : retro.cardColor));
     final iconC = placeholderColor ?? theme.colorScheme.primary;
 
     final effectiveRadius = borderRadius ??
         BorderRadius.circular(
-          isNothing ? ((width != null && width! > 100) ? 14.0 : 8.0) : 0.0,
+          isMd3
+              ? ((width != null && width! > 100) ? 16.0 : 12.0)
+              : (isNothing ? ((width != null && width! > 100) ? 14.0 : 8.0) : 0.0),
         );
 
     // ── Placeholder ──────────────────────────────────────────────────────────
     Widget buildPlaceholder() {
+      if (isMd3) {
+        final initial = (title != null && title!.trim().isNotEmpty)
+            ? title!.trim().substring(0, 1).toUpperCase()
+            : null;
+        return Container(
+          width: width,
+          height: height,
+          decoration: BoxDecoration(
+            color: bgC,
+            borderRadius: effectiveRadius,
+          ),
+          child: Center(
+            child: initial != null
+                ? Text(
+                    initial,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: theme.colorScheme.primary,
+                      fontSize: (placeholderIconSize * 0.75).clamp(12.0, 32.0),
+                      fontWeight: FontWeight.bold,
+                    ),
+                  )
+                : Icon(
+                    Icons.music_note_rounded,
+                    size: placeholderIconSize,
+                    color: iconC,
+                  ),
+          ),
+        );
+      }
+
       if (isNothing) {
         final initial = (title != null && title!.trim().isNotEmpty)
             ? title!.trim().substring(0, 1).toUpperCase()

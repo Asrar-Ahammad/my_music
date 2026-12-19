@@ -2,9 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/theme/retro_theme.dart';
 import '../../core/theme/retro_typography.dart';
+import '../../core/theme/material_theme.dart';
 import 'retro_icon.dart';
 
-/// Button component for 8-bit retro arcade design.
+/// Button component adapting to the active design system.
+///
+/// **Retro mode**: chunky bordered rectangle with pixel font + press animation.
+/// **Material 3 mode**: `FilledButton` / `FilledButton.tonal` / `OutlinedButton`
+///   with pill shape (9999dp radius), `labelLarge` typography, spring press scale.
 class RetroButton extends StatefulWidget {
   final VoidCallback? onPressed;
   final VoidCallback? onLongPress;
@@ -21,6 +26,14 @@ class RetroButton extends StatefulWidget {
   final double? fontSize;
   final double? width;
   final double? height;
+
+  // MD3-specific style hints
+  /// When true in MD3 mode, renders as FilledButton.tonal instead of FilledButton.
+  final bool md3Tonal;
+  /// When true in MD3 mode, renders as OutlinedButton instead of FilledButton.
+  final bool md3Outlined;
+  /// When true in MD3 mode, renders as TextButton.
+  final bool md3Text;
 
   const RetroButton({
     super.key,
@@ -39,6 +52,9 @@ class RetroButton extends StatefulWidget {
     this.fontSize,
     this.width,
     this.height,
+    this.md3Tonal = false,
+    this.md3Outlined = false,
+    this.md3Text = false,
   }) : assert(child != null || label != null || icon != null);
 
   @override
@@ -70,12 +86,106 @@ class _RetroButtonState extends State<RetroButton> {
     widget.onPressed?.call();
   }
 
-  void _handleTapCancel() {
-    setState(() => _isPressed = false);
-  }
+  void _handleTapCancel() => setState(() => _isPressed = false);
 
   @override
   Widget build(BuildContext context) {
+    final isMaterial = Theme.of(context).extension<MaterialThemeTokens>() != null;
+    if (isMaterial) return _buildMd3(context);
+    return _buildRetro(context);
+  }
+
+  // ── Material Design 3 ──────────────────────────────────────────────────────
+  Widget _buildMd3(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+
+    final label = widget.label;
+    final icon = widget.icon;
+    final child = widget.child;
+
+    // Build the inner content widget
+    Widget content;
+    if (child != null) {
+      content = child;
+    } else if (icon != null && label != null) {
+      content = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconTheme(data: IconThemeData(size: widget.isCompact ? 16 : 18), child: icon),
+          const SizedBox(width: 8),
+          Text(label),
+        ],
+      );
+    } else if (icon != null) {
+      content = IconTheme(data: IconThemeData(size: widget.isCompact ? 16 : 20), child: icon);
+    } else {
+      content = Text(label!);
+    }
+
+    // Standard MD3 uses a full pill (9999); Expressive uses a rounded 28dp shape.
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(context.md3.cornerFull),
+    );
+    final effectivePadding = widget.isCompact
+        ? const EdgeInsets.symmetric(horizontal: 12, vertical: 6)
+        : const EdgeInsets.symmetric(horizontal: 24, vertical: 10);
+
+    ButtonStyle baseStyle() => ButtonStyle(
+          minimumSize: WidgetStateProperty.all(
+            Size(widget.width ?? 64, widget.height ?? (widget.isCompact ? 32 : 40)),
+          ),
+          padding: WidgetStateProperty.all(widget.padding == const EdgeInsets.symmetric(horizontal: 14, vertical: 10)
+              ? effectivePadding
+              : widget.padding),
+          shape: WidgetStateProperty.all(shape),
+          textStyle: WidgetStateProperty.all(theme.textTheme.labelLarge),
+          backgroundColor: widget.backgroundColor != null
+              ? WidgetStateProperty.all(widget.backgroundColor)
+              : null,
+          foregroundColor: widget.textColor != null
+              ? WidgetStateProperty.all(widget.textColor)
+              : null,
+        );
+
+    if (widget.md3Text) {
+      return TextButton(
+        style: baseStyle(),
+        onPressed: widget.onPressed,
+        onLongPress: widget.onLongPress,
+        child: content,
+      );
+    }
+    if (widget.md3Outlined) {
+      return OutlinedButton(
+        style: baseStyle().copyWith(
+          side: WidgetStateProperty.all(
+            BorderSide(color: widget.borderColor ?? cs.outline),
+          ),
+        ),
+        onPressed: widget.onPressed,
+        onLongPress: widget.onLongPress,
+        child: content,
+      );
+    }
+    if (widget.md3Tonal) {
+      return FilledButton.tonal(
+        style: baseStyle(),
+        onPressed: widget.onPressed,
+        onLongPress: widget.onLongPress,
+        child: content,
+      );
+    }
+    return FilledButton(
+      style: baseStyle(),
+      onPressed: widget.onPressed,
+      onLongPress: widget.onLongPress,
+      child: content,
+    );
+  }
+
+  // ── Retro 8-bit arcade ────────────────────────────────────────────────────
+  Widget _buildRetro(BuildContext context) {
     final theme = Theme.of(context);
     final retro = context.retro;
 
@@ -103,7 +213,6 @@ class _RetroButtonState extends State<RetroButton> {
     }
     final borderCol = widget.borderColor ?? retro.borderColor;
 
-    // Adapt icon color to match textCol and ensure contrast
     Widget? effectiveIcon = widget.icon;
     if (widget.icon != null) {
       if (widget.icon is RetroIcon) {
@@ -137,10 +246,7 @@ class _RetroButtonState extends State<RetroButton> {
     final labelStyle = RetroTypography.pixelBadge(
       color: textCol,
       fontSize: effectiveFontSize,
-    ).copyWith(
-      height: 1.0,
-      leadingDistribution: TextLeadingDistribution.even,
-    );
+    ).copyWith(height: 1.0, leadingDistribution: TextLeadingDistribution.even);
 
     if (widget.child != null) {
       content = widget.child!;
@@ -153,12 +259,7 @@ class _RetroButtonState extends State<RetroButton> {
           effectiveIcon,
           SizedBox(width: widget.isCompact ? 5 : 8),
           Flexible(
-            child: Text(
-              widget.label!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: labelStyle,
-            ),
+            child: Text(widget.label!, maxLines: 1, overflow: TextOverflow.ellipsis, style: labelStyle),
           ),
         ],
       );
@@ -197,26 +298,18 @@ class _RetroButtonState extends State<RetroButton> {
         transform: transformMatrix,
         width: widget.width,
         height: widget.height,
-        alignment: (widget.width != null || widget.height != null)
-            ? Alignment.center
-            : null,
+        alignment: (widget.width != null || widget.height != null) ? Alignment.center : null,
         padding: effectivePadding,
         decoration: BoxDecoration(
           color: _isPressed
               ? (isEnabled ? Color.lerp(bg, Colors.black, 0.12) : bg)
               : bg,
           border: widget.border ??
-              Border.all(
-                color: borderCol,
-                width: widget.borderWidth,
-              ),
+              Border.all(color: borderCol, width: widget.borderWidth),
           borderRadius: BorderRadius.zero,
         ),
         child: IconTheme(
-          data: IconThemeData(
-            color: textCol,
-            size: widget.isCompact ? 14 : 16,
-          ),
+          data: IconThemeData(color: textCol, size: widget.isCompact ? 14 : 16),
           child: content,
         ),
       ),

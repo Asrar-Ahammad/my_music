@@ -1509,7 +1509,7 @@ Hm-mm, hm-mm
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('SearchScreen automatically focuses on input field when active', (tester) async {
+    testWidgets('SearchScreen focuses the input when navigation requests it', (tester) async {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -1529,6 +1529,9 @@ Hm-mm, hm-mm
       final textFieldFinder = find.byType(TextField);
       expect(textFieldFinder, findsOneWidget);
       final TextField textField = tester.widget(textFieldFinder);
+      expect(textField.focusNode?.hasFocus, isFalse);
+      tester.state<SearchScreenState>(find.byType(SearchScreen)).focusSearchInput();
+      await tester.pumpAndSettle();
       expect(textField.focusNode?.hasFocus, isTrue);
     });
 

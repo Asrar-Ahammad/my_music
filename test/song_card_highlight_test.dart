@@ -6,10 +6,13 @@ import 'package:my_music/domain/models/audio_quality.dart';
 import 'package:my_music/domain/models/song.dart';
 import 'package:my_music/presentation/providers/library_provider.dart';
 import 'package:my_music/presentation/providers/player_provider.dart';
+import 'package:my_music/presentation/screens/now_playing/now_playing_screen.dart';
 import 'package:my_music/presentation/screens/now_playing/queue_sheet.dart';
 import 'package:my_music/presentation/screens/search/search_screen.dart';
 import 'package:my_music/presentation/widgets/retro_icon.dart';
 import 'package:my_music/presentation/widgets/retro_song_tile.dart';
+
+import 'temporary_storage.dart';
 
 const _testSong1 = Song(
   id: 'song_1',
@@ -18,7 +21,7 @@ const _testSong1 = Song(
   album: 'Neon 80s',
   duration: Duration(seconds: 180),
   uri: 'assets/audio/cyberpunk.wav',
-  quality: AudioQuality(format: 'FLAC', bitDepth: 24, sampleRate: 96000),
+  quality: AudioQuality(format: 'FLAC', bitDepth: 24, sampleRate: 96000, bitrateKbps: 2304),
 );
 
 const _testSong2 = Song(
@@ -54,7 +57,7 @@ class MockLibraryNotifier extends LibraryNotifier {
 }
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
+  useTemporaryStorage();
 
   group('Song Card Playing Highlight Verification', () {
     testWidgets('RetroSongTile renders playing border and volume icon for active song', (tester) async {
@@ -91,22 +94,15 @@ void main() {
       final volumeIcon = find.byWidgetPredicate((w) => w is RetroIcon && w.iconName == 'volume');
       expect(volumeIcon, findsOneWidget);
 
-      // Verify the AnimatedContainer has the accent border for the playing tile
-      final containers = find.descendant(of: tiles.first, matching: find.byType(AnimatedContainer));
-      expect(containers, findsWidgets);
-
-      bool foundBorder = false;
-      for (final element in containers.evaluate()) {
-        final widget = element.widget as AnimatedContainer;
-        if (widget.decoration is BoxDecoration) {
-          final box = widget.decoration as BoxDecoration;
-          if (box.border != null) {
-            foundBorder = true;
-            break;
-          }
-        }
-      }
-      expect(foundBorder, isTrue);
+      final accent = Theme.of(tester.element(tiles.first)).colorScheme.primary;
+      final highlight = find.byWidgetPredicate((widget) =>
+          widget is Container &&
+          widget.decoration is BoxDecoration &&
+          (widget.decoration as BoxDecoration).border ==
+              Border.all(color: accent, width: 1.5));
+      expect(find.ancestor(of: find.text(_testSong1.title), matching: highlight), findsOneWidget);
+      expect(find.ancestor(of: find.text(_testSong2.title), matching: highlight), findsNothing);
+      expect(find.descendant(of: tiles.first, matching: volumeIcon), findsOneWidget);
     });
 
     testWidgets('QueueSheet song card highlights current playing song even when currentIndex is -1', (tester) async {
@@ -156,16 +152,21 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Search results now use RetroSongTile
+      expect(find.byType(RetroSongTile), findsNothing);
+      await tester.enterText(find.byType(TextField), 'y');
+      await tester.pumpAndSettle();
+      // Both titles match. Only the playing result should have the icon.
       final tiles = find.byType(RetroSongTile);
       expect(tiles, findsNWidgets(2));
 
       // Active playing song has volume icon in search screen
       final volumeIcon = find.byWidgetPredicate((w) => w is RetroIcon && w.iconName == 'volume');
       expect(volumeIcon, findsOneWidget);
+      final active = find.widgetWithText(RetroSongTile, _testSong1.title);
+      expect(find.descendant(of: active, matching: volumeIcon), findsOneWidget);
     });
 
-    testWidgets('Song cards in RetroSongTile and QueueSheet display quality and bitrate badges', (tester) async {
+    testWidgets('Song tiles and queue show compact metadata while Now Playing shows quality', (tester) async {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -187,9 +188,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Check that RetroSongTile song cards show audio quality specs, not just extension
-      expect(find.text('24-BIT 96kHz'), findsOneWidget);
-      expect(find.text('LOSSLESS'), findsOneWidget);
+      expect(find.text('SynthWave • 03:00'), findsOneWidget);
+      expect(find.text('Chiptune Hero • 02:30'), findsOneWidget);
+      expect(find.text('HI-RES LOSSLESS'), findsNothing);
 
       // Now verify QueueSheet song cards
       await tester.pumpWidget(
@@ -208,9 +209,24 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Verify quality badges do NOT appear in QueueSheet song cards
-      expect(find.text('24-BIT 96kHz'), findsNothing);
-      expect(find.text('LOSSLESS'), findsNothing);
+      expect(find.text('SynthWave • 03:00'), findsOneWidget);
+      expect(find.text('HI-RES LOSSLESS'), findsNothing);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            playerProvider.overrideWith(MockPlayingNotifier.new),
+            libraryProvider.overrideWith(MockLibraryNotifier.new),
+          ],
+          child: MaterialApp(
+            theme: RetroTheme.darkTheme(),
+            home: const Scaffold(body: NowPlayingScreen()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('HI-RES LOSSLESS'), findsOneWidget);
+      expect(find.text('24-BIT / 96kHz • 2304 kbps'), findsOneWidget);
     });
   });
 }

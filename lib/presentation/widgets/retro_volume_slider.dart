@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/retro_theme.dart';
 import '../../core/theme/retro_typography.dart';
+import '../../core/theme/material_theme.dart';
 import 'retro_icon.dart';
 
-/// 8-bit retro volume slider with mute toggle button.
+/// Volume slider adapting to the active theme:
+/// - **Material 3**: Expressive MD3 tonal volume control with smooth slider and rounded mute button.
+/// - **Retro mode**: 8-bit chunky volume bar with pixel borders and mono percentage text.
 class RetroVolumeSlider extends StatefulWidget {
   final double volume; // 0.0 to 1.0
   final ValueChanged<double> onVolumeChanged;
@@ -37,13 +40,87 @@ class _RetroVolumeSliderState extends State<RetroVolumeSlider> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final retro = context.retro;
+    final isMd3 = Theme.of(context).extension<MaterialThemeTokens>() != null;
 
     final actColor = widget.activeColor ?? theme.colorScheme.primary;
-    final inactColor = widget.inactiveColor ?? retro.cardColor;
-    final borderCol = retro.borderColor;
     final clampedVolume = widget.volume.clamp(0.0, 1.0);
     final isMuted = clampedVolume <= 0.001;
+
+    if (isMd3) {
+      final inactColor = widget.inactiveColor ?? theme.colorScheme.surfaceContainerHighest;
+
+      return Row(
+        children: [
+          // Mute / Speaker Icon Button (MD3 circular tonal button)
+          InkWell(
+            onTap: _toggleMute,
+            borderRadius: BorderRadius.circular(999),
+            child: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: isMuted
+                    ? theme.colorScheme.errorContainer
+                    : theme.colorScheme.surfaceContainerHigh,
+                shape: BoxShape.circle,
+              ),
+              child: RetroIcon(
+                isMuted ? 'volume_mute' : 'volume',
+                size: 18,
+                color: isMuted ? theme.colorScheme.onErrorContainer : theme.colorScheme.onSurface,
+              ),
+            ),
+          ),
+
+          const SizedBox(width: 8),
+
+          // MD3 Volume Slider
+          Expanded(
+            child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 4.0,
+                activeTrackColor: isMuted
+                    ? theme.colorScheme.onSurface.withValues(alpha: 0.3)
+                    : actColor,
+                inactiveTrackColor: inactColor,
+                thumbColor: isMuted
+                    ? theme.colorScheme.onSurface.withValues(alpha: 0.5)
+                    : actColor,
+                thumbShape: const RoundSliderThumbShape(
+                  enabledThumbRadius: 5.0,
+                  pressedElevation: 3.0,
+                ),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 16.0),
+              ),
+              child: Slider(
+                value: clampedVolume,
+                onChanged: widget.onVolumeChanged,
+              ),
+            ),
+          ),
+
+          const SizedBox(width: 8),
+
+          // Volume Percentage
+          SizedBox(
+            width: 36,
+            child: Text(
+              '${(clampedVolume * 100).round()}%',
+              textAlign: TextAlign.right,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: isMuted
+                    ? theme.colorScheme.error
+                    : theme.colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    final retro = context.retro;
+    final inactColor = widget.inactiveColor ?? retro.cardColor;
+    final borderCol = retro.borderColor;
 
     return Row(
       children: [

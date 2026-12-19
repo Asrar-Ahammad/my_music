@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/retro_theme.dart';
 import '../../core/theme/retro_typography.dart';
+import '../../core/theme/material_theme.dart';
 import 'retro_icon.dart';
 
 /// A custom retro circular avatar with an authentic arcade/radar retro circular border.
@@ -31,6 +32,21 @@ class RetroCircleAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isMd3 = Theme.of(context).extension<MaterialThemeTokens>() != null;
+
+    if (isMd3) {
+      return SizedBox(
+        width: size,
+        height: size,
+        child: ClipOval(
+          child: Container(
+            color: theme.colorScheme.primaryContainer,
+            child: _buildImageContent(context, theme.colorScheme.primary),
+          ),
+        ),
+      );
+    }
+
     final retro = theme.extension<RetroThemeTokens>();
     final effectiveAccent = accentColor ?? theme.colorScheme.primary;
     final effectiveBorderColor = borderColor ?? retro?.borderColor ?? effectiveAccent.withValues(alpha: 0.5);
@@ -71,40 +87,52 @@ class RetroCircleAvatar extends StatelessWidget {
   }
 
   Widget _buildImageContent(BuildContext context, Color effectiveAccent) {
+    final isMd3 = Theme.of(context).extension<MaterialThemeTokens>() != null;
+    final imageSize = isMd3 ? size : size - 9;
+
     if (artPath != null && artPath!.trim().isNotEmpty) {
       final path = artPath!.trim();
       if (path.startsWith('http://') || path.startsWith('https://')) {
         return Image.network(
           path,
-          width: size - 9,
-          height: size - 9,
+          width: imageSize,
+          height: imageSize,
           fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => _buildFallback(effectiveAccent),
+          errorBuilder: (_, _, _) => _buildFallback(context, effectiveAccent),
         );
       } else {
         return Image.file(
           File(path),
-          width: size - 9,
-          height: size - 9,
+          width: imageSize,
+          height: imageSize,
           fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => _buildFallback(effectiveAccent),
+          errorBuilder: (_, _, _) => _buildFallback(context, effectiveAccent),
         );
       }
     }
-    return _buildFallback(effectiveAccent);
+    return _buildFallback(context, effectiveAccent);
   }
 
-  Widget _buildFallback(Color effectiveAccent) {
+  Widget _buildFallback(BuildContext context, Color effectiveAccent) {
+    final isMd3 = Theme.of(context).extension<MaterialThemeTokens>() != null;
+    final theme = Theme.of(context);
+
     if (fallbackText != null && fallbackText!.trim().isNotEmpty) {
       final initial = fallbackText!.trim().substring(0, 1).toUpperCase();
       return Center(
         child: Text(
           initial,
-          style: RetroTypography.pixelHeader(
-            color: effectiveAccent,
-            fontSize: size * 0.32,
-            fontWeight: FontWeight.bold,
-          ),
+          style: isMd3
+              ? theme.textTheme.titleMedium?.copyWith(
+                  color: theme.colorScheme.onPrimaryContainer,
+                  fontWeight: FontWeight.bold,
+                  fontSize: size * 0.4,
+                )
+              : RetroTypography.pixelHeader(
+                  color: effectiveAccent,
+                  fontSize: size * 0.32,
+                  fontWeight: FontWeight.bold,
+                ),
         ),
       );
     }
@@ -112,7 +140,7 @@ class RetroCircleAvatar extends StatelessWidget {
       child: RetroIcon(
         'user',
         size: size * 0.38,
-        color: effectiveAccent,
+        color: isMd3 ? theme.colorScheme.onPrimaryContainer : effectiveAccent,
       ),
     );
   }

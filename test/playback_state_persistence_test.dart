@@ -11,6 +11,14 @@ import 'package:my_music/domain/models/song.dart';
 import 'package:my_music/presentation/providers/player_provider.dart';
 import 'package:my_music/presentation/widgets/mini_player.dart';
 
+class _ClockTestPlayer extends PlayerNotifier {
+  @override
+  PlayerStateModel build() => const PlayerStateModel();
+
+  void tick(int ms) => state = state.copyWith(position: Duration(milliseconds: ms));
+  void play() => state = state.copyWith(isPlaying: true);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -128,6 +136,26 @@ void main() {
       expect(queueList[2].id, 'song-3');
     });
 
+    test('large queues retain order, duplicates and positions past 500', () async {
+      final songs = [...List.filled(1200, testSong1), testSong2, testSong3];
+      await storage.savePlaybackState(
+        currentSong: testSong2,
+        currentIndex: 1200,
+        position: Duration.zero,
+        queue: songs,
+        originalQueue: songs.reversed.toList(),
+        isShuffle: true,
+        loopMode: 'off',
+      );
+      await storage.savePlaybackPosition(const Duration(seconds: 33));
+      final saved = storage.getSavedPlaybackState()!;
+      expect(saved['currentIndex'], 1200);
+      expect(saved['queue'], hasLength(1202));
+      expect(saved['queue'][1200]['id'], testSong2.id);
+      expect(saved['originalQueue'][0]['id'], testSong3.id);
+      expect(saved['positionMs'], 33000);
+    });
+
     test('savePlaybackPosition updates only positionMs in saved state', () async {
       await storage.savePlaybackState(
         currentSong: testSong2,
@@ -228,6 +256,25 @@ void main() {
       expect(q.length, 2);
       expect(q[1].id, 'song-2');
     });
+  });
+
+  test('transport controls ignore position ticks but react to play', () {
+    final player = _ClockTestPlayer();
+    final container = ProviderContainer(overrides: [
+      playerProvider.overrideWith(() => player),
+    ]);
+    addTearDown(container.dispose);
+    var updates = 0;
+    container.listen(transportProvider, (_, _) => updates++);
+    for (var i = 1; i <= 100; i++) {
+      player.tick(i);
+      container.read(transportProvider);
+    }
+    expect(updates, 0);
+    expect(container.read(playerProvider).position.inMilliseconds, 100);
+    player.play();
+    expect(container.read(transportProvider).isPlaying, isTrue);
+    expect(updates, 1);
   });
 
   group('MiniPlayer State Preservation & UI Tests', () {

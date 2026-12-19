@@ -17,7 +17,9 @@ import '../../providers/palette_provider.dart';
 import '../../providers/font_provider.dart';
 import '../../providers/spatial_audio_provider.dart';
 import '../../providers/ai_settings_provider.dart';
+import '../../providers/app_update_provider.dart';
 import '../../providers/library_tagger_provider.dart';
+import '../../widgets/app_update_dialog.dart';
 import '../../widgets/retro_badge.dart';
 import '../../widgets/retro_button.dart';
 import '../../widgets/retro_card.dart';
@@ -47,6 +49,8 @@ class SettingsScreen extends ConsumerWidget {
     final aiSettingsNotifier = ref.read(aiSettingsProvider.notifier);
     final taggerState = ref.watch(libraryTaggerProvider);
     final taggerNotifier = ref.read(libraryTaggerProvider.notifier);
+    final updateState = ref.watch(appUpdateProvider);
+    final updateNotifier = ref.read(appUpdateProvider.notifier);
     final theme = Theme.of(context);
     final retro = context.retro;
 
@@ -70,6 +74,7 @@ class SettingsScreen extends ConsumerWidget {
         children: [
           // // APPEARANCE & THEME
           _buildSectionHeader(context, nextSection(), 'APPEARANCE & THEME'),
+
           RetroCard(
               padding: const EdgeInsets.all(16),
               title: 'VISUAL THEME',
@@ -1062,6 +1067,14 @@ class SettingsScreen extends ConsumerWidget {
           RetroCard(
             padding: const EdgeInsets.all(16),
             title: 'ABOUT ${AppConstants.appName.toUpperCase()}',
+            titleTrailing: updateState.hasUpdate
+                ? RetroBadge(
+                    text: 'UPDATE v${updateState.latestRelease!.version}',
+                    backgroundColor: retro.accentYellow,
+                    textColor: Colors.black,
+                    fontSize: 7.5,
+                  )
+                : null,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1076,7 +1089,7 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                     const SizedBox(width: 10),
                     RetroBadge(
-                      text: 'v${AppConstants.appVersion}',
+                      text: 'v${updateState.currentVersion}',
                       backgroundColor: retro.cardColor,
                       fontSize: 8.5,
                     ),
@@ -1109,21 +1122,70 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 14),
-                RetroButton(
-                  isCompact: true,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                  icon: const RetroIcon('info', size: 15),
-                  label: 'VIEW FEATURE TOUR',
-                  backgroundColor: retro.cardColor,
-                  textColor: theme.colorScheme.onSurface,
-                  borderColor: retro.borderColor,
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const OnboardingScreen(isReplay: true),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    RetroButton(
+                      isCompact: true,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                      icon: RetroIcon(
+                        updateState.isChecking ? 'refresh' : 'arrow_down',
+                        size: 15,
+                        color: updateState.hasUpdate ? Colors.black : theme.colorScheme.onSurface,
                       ),
-                    );
-                  },
+                      label: updateState.isChecking
+                          ? 'CHECKING...'
+                          : updateState.hasUpdate
+                              ? 'INSTALL v${updateState.latestRelease!.version}'
+                              : 'CHECK FOR UPDATES',
+                      backgroundColor: updateState.hasUpdate ? retro.accentYellow : retro.cardColor,
+                      textColor: updateState.hasUpdate ? Colors.black : theme.colorScheme.onSurface,
+                      borderColor: retro.borderColor,
+                      onPressed: updateState.isChecking
+                          ? null
+                          : () async {
+                              if (updateState.hasUpdate) {
+                                AppUpdateDialog.show(context);
+                                return;
+                              }
+                              final hasUpdate = await updateNotifier.checkForUpdate();
+                              if (!context.mounted) return;
+                              if (hasUpdate) {
+                                AppUpdateDialog.show(context);
+                              } else {
+                                final latestState = ref.read(appUpdateProvider);
+                                if (latestState.status == AppUpdateStatus.error &&
+                                    latestState.errorMessage != null) {
+                                  RetroToast.show(context, latestState.errorMessage!);
+                                } else {
+                                  RetroToast.show(
+                                    context,
+                                    'UP TO DATE (v${latestState.currentVersion})',
+                                    icon: 'check',
+                                    iconColor: retro.accentGreen,
+                                  );
+                                }
+                              }
+                            },
+                    ),
+                    RetroButton(
+                      isCompact: true,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                      icon: const RetroIcon('info', size: 15),
+                      label: 'VIEW FEATURE TOUR',
+                      backgroundColor: retro.cardColor,
+                      textColor: theme.colorScheme.onSurface,
+                      borderColor: retro.borderColor,
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const OnboardingScreen(isReplay: true),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ),
               ],
             ),

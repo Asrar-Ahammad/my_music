@@ -13,6 +13,30 @@ import 'system_volume_service.dart';
 
 enum RetroLoopMode { off, all, one }
 
+// The handler already shuffles the physical queue. Avoid constructing a
+// second random permutation by inserting thousands of items one at a time.
+class _QueueOrder extends ShuffleOrder {
+  @override
+  final indices = <int>[];
+
+  @override
+  void insert(int index, int count) {
+    final end = indices.length + count;
+    for (var i = indices.length; i < end; i++) {
+      indices.add(i);
+    }
+  }
+
+  @override
+  void removeRange(int start, int end) => indices.length -= end - start;
+
+  @override
+  void clear() => indices.clear();
+
+  @override
+  void shuffle({int? initialIndex}) {}
+}
+
 class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
   static final AudioPlayerHandler _instance = AudioPlayerHandler._internal();
   factory AudioPlayerHandler() => _instance;
@@ -101,12 +125,16 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
       if (songMap is! Map) return;
       final restoredSong = Song.fromMap(Map<String, dynamic>.from(songMap));
 
+      final decoded = Map<Map, Song>.identity();
+      Song decode(Map item) => decoded.putIfAbsent(
+        item, () => Song.fromMap(Map<String, dynamic>.from(item)),
+      );
       final rawQueue = saved['queue'];
       List<Song> restoredQueue = [];
       if (rawQueue is List) {
         for (final item in rawQueue) {
           if (item is Map) {
-            restoredQueue.add(Song.fromMap(Map<String, dynamic>.from(item)));
+            restoredQueue.add(decode(item));
           }
         }
       }
@@ -119,7 +147,7 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
       if (rawOrigQueue is List) {
         for (final item in rawOrigQueue) {
           if (item is Map) {
-            restoredOrigQueue.add(Song.fromMap(Map<String, dynamic>.from(item)));
+            restoredOrigQueue.add(decode(item));
           }
         }
       }
@@ -129,7 +157,13 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
 
       int restoredIndex = saved['currentIndex'] as int? ?? restoredQueue.indexWhere((s) => s.id == restoredSong.id);
       if (restoredIndex < 0 || restoredIndex >= restoredQueue.length) {
-        restoredIndex = 0;
+        // Older saves could truncate both queues before the active track.
+        restoredIndex = restoredQueue.indexOf(restoredSong);
+        if (restoredIndex < 0) {
+          restoredIndex = restoredQueue.length;
+          restoredQueue.add(restoredSong);
+          restoredOrigQueue.add(restoredSong);
+        }
       }
 
       final isShuffle = saved['isShuffle'] as bool? ?? false;
@@ -166,6 +200,7 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
       try {
         // ignore: deprecated_member_use
         _playlistSource = ConcatenatingAudioSource(
+          shuffleOrder: _QueueOrder(),
           useLazyPreparation: true,
           children: audioSources,
         );
@@ -250,9 +285,9 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
   Future<void> init() async {
     try {
       final session = await AudioSession.instance;
+      // Configure interruptions now, but leave audio focus to playback.
+      // Activating here would pause other apps while browsing the library.
       await session.configure(const AudioSessionConfiguration.music());
-      // Activate the audio session so Android knows we want audio focus
-      await session.setActive(true);
 
       // Handle audio interruptions (calls, notifications, other apps stealing focus)
       session.interruptionEventStream.listen((event) async {
@@ -339,7 +374,8 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
         final currentTag = _player.sequenceState.currentSource?.tag;
         final oldIndex = _currentIndex;
         if (currentTag is MediaItem) {
-          final matchedIdx = _queue.indexWhere((s) => s.id == currentTag.id);
+          final matchedIdx = _queue[index].id == currentTag.id
+              ? index : _queue.indexWhere((s) => s.id == currentTag.id);
           if (matchedIdx != -1) {
             _currentIndex = matchedIdx;
           } else {
@@ -357,6 +393,7 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
         _broadcastMediaItem(currentSong);
         _broadcastPlaybackState();
         _currentIndexController.add(_currentIndex);
+        if (oldIndex != _currentIndex) saveCurrentPlaybackState();
       }
     });
 
@@ -487,6 +524,7 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
 
     // ignore: deprecated_member_use
     _playlistSource = ConcatenatingAudioSource(
+      shuffleOrder: _QueueOrder(),
       useLazyPreparation: true,
       children: audioSources,
     );
@@ -506,8 +544,8 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
           RetroLoopMode.all => LoopMode.all,
         });
       } catch (_) {}
-      await _player.play();
       saveCurrentPlaybackState();
+      await _player.play();
     } catch (e) {
       debugPrint("Error loading audio source: $e");
     }
@@ -950,6 +988,7 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
     if (_queue.length <= 1) return;
     _isShuffle = true;
     await _shuffleQueue();
+    saveCurrentPlaybackState();
   }
 
   Future<void> _shuffleQueue() async {
@@ -958,7 +997,7 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
       _originalQueue = List<Song>.from(_queue);
     }
     final current = currentSong;
-    final oldList = List<Song>.from(_queue);
+    final previousIndex = _currentIndex;
 
     if (current != null) {
       final others = List<Song>.from(_originalQueue);
@@ -974,7 +1013,7 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
       _currentIndex = 0;
     }
 
-    await _syncPlaylistSourceOrder(oldList, _queue);
+    await _syncPlaylistSourceOrder(previousIndex);
     if (current != null) {
       final finalIdx = _queue.indexWhere((s) => s.id == current.id);
       if (finalIdx != -1) {
@@ -990,7 +1029,7 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
   Future<void> _unshuffleQueue() async {
     if (_originalQueue.isEmpty) return;
     final current = currentSong;
-    final oldList = List<Song>.from(_queue);
+    final previousIndex = _currentIndex;
 
     if (current != null) {
       final origIdx = _originalQueue.indexWhere((s) => s.id == current.id);
@@ -1006,7 +1045,7 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
       _currentIndex = 0;
     }
 
-    await _syncPlaylistSourceOrder(oldList, _queue);
+    await _syncPlaylistSourceOrder(previousIndex);
     if (current != null) {
       final finalIdx = _queue.indexWhere((s) => s.id == current.id);
       if (finalIdx != -1) {
@@ -1019,30 +1058,57 @@ class AudioPlayerHandler extends BaseAudioHandler with QueueHandler {
     _currentIndexController.add(_currentIndex);
   }
 
-  Future<void> _syncPlaylistSourceOrder(List<Song> oldList, List<Song> targetQueue) async {
-    if (_playlistSource == null || _playlistSource!.length != targetQueue.length) {
-      return;
-    }
+  Future<void> _syncPlaylistSourceOrder(int previousIndex) async {
+    final source = _playlistSource;
+    if (source == null || previousIndex < 0 || previousIndex >= source.length) return;
+    final index = _currentIndex;
+    final target = List<Song>.of(_queue);
+    final length = source.length;
+    final position = playbackPosition;
     _isReorderingQueue = true;
     try {
-      final currentIds = oldList.map((s) => s.id).toList();
-
-      for (int targetIdx = 0; targetIdx < targetQueue.length; targetIdx++) {
-        final targetId = targetQueue[targetIdx].id;
-        final currentIdx = currentIds.indexOf(targetId);
-        if (currentIdx != -1 && currentIdx != targetIdx) {
-          try {
-            await _playlistSource!.move(currentIdx, targetIdx);
-            final movedId = currentIds.removeAt(currentIdx);
-            currentIds.insert(targetIdx, movedId);
-          } catch (e) {
-            debugPrint("Error moving audio source in playlist: $e");
-          }
+      // Keep the playing source attached. Replace each side in bulk so the
+      // number of platform calls stays bounded regardless of queue length.
+      // just_audio retains attached sources until disposal. Reuse them on
+      // repeated shuffles, including multiple occurrences of the same song.
+      final available = <String, List<AudioSource>>{};
+      for (var i = 0; i < length; i++) {
+        if (i == previousIndex) continue;
+        final child = source.children[i];
+        if (child is IndexedAudioSource && child.tag is MediaItem) {
+          final id = (child.tag as MediaItem).id;
+          (available[id] ??= []).add(child);
         }
       }
+      AudioSource sourceFor(Song song) {
+        final matches = available[song.id];
+        if (matches == null || matches.isEmpty) return _createAudioSource(song);
+        return matches.removeLast();
+      }
+
+      if (previousIndex + 1 < length) {
+        await source.removeRange(previousIndex + 1, length);
+      }
+      if (previousIndex > 0) await source.removeRange(0, previousIndex);
+      if (index + 1 < target.length) {
+        await source.addAll(target.skip(index + 1).map(sourceFor).toList());
+      }
+      if (index > 0) {
+        await source.insertAll(0, target.take(index).map(sourceFor).toList());
+      }
+    } catch (error) {
+      if (source != _playlistSource) return;
+      debugPrint('Queue reorder failed, restoring player sequence: $error');
+      // ignore: deprecated_member_use
+      final replacement = ConcatenatingAudioSource(
+        shuffleOrder: _QueueOrder(),
+        useLazyPreparation: true,
+        children: target.map(_createAudioSource).toList(),
+      );
+      _playlistSource = replacement;
+      await _player.setAudioSource(replacement,
+          initialIndex: index, initialPosition: position);
     } finally {
-      // Allow trailing asynchronous platform move events to arrive and be ignored
-      await Future.delayed(const Duration(milliseconds: 100));
       _isReorderingQueue = false;
     }
   }

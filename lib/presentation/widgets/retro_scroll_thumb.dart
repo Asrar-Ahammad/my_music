@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/theme/material_theme.dart';
 
 /// Fixed-length retro scrollbar thumb.
 ///
@@ -96,7 +97,9 @@ class _RetroScrollThumbState extends State<RetroScrollThumb> {
                             child: Container(
                               decoration: BoxDecoration(
                                 color: widget.thumbColor,
-                                borderRadius: BorderRadius.zero,
+                                borderRadius: Theme.of(context).extension<MaterialThemeTokens>() != null
+                                    ? BorderRadius.circular(widget.thickness / 2)
+                                    : BorderRadius.zero,
                               ),
                             ),
                           ),

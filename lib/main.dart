@@ -23,32 +23,13 @@ void main() async {
   timeDilation = 1.0; // ensure no slow-mo
 
   // Optimize image cache capacity to prevent thrashing during fast list scrolling
-  PaintingBinding.instance.imageCache.maximumSizeBytes = 250 << 20; // 250 MB
-  PaintingBinding.instance.imageCache.maximumSize = 2000;
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 100 << 20; // 100 MiB
+  PaintingBinding.instance.imageCache.maximumSize = 1000;
 
   // Initialize offline Hive storage
   final storageService = StorageService();
-  await storageService.init();
-
-  // Initialize audio service handler for system music player & lock screen controls
-  AudioPlayerHandler audioHandler;
-  try {
-    audioHandler = await AudioService.init(
-      builder: () => AudioPlayerHandler(),
-      config: const AudioServiceConfig(
-        androidNotificationChannelId: 'com.retro.mymusic.channel.audio',
-        androidNotificationChannelName: '8-Bit Retro Music Player',
-        androidNotificationOngoing: false,
-        androidStopForegroundOnPause: false,
-        androidNotificationIcon: 'drawable/ic_notification',
-      ),
-    );
-    await audioHandler.init();
-  } catch (e) {
-    debugPrint('AudioService.init fallback: $e');
-    audioHandler = AudioPlayerHandler();
-    await audioHandler.init();
-  }
+  final (_, audioHandler) = await (storageService.init(), _startAudioService()).wait;
+  await audioHandler.init();
 
   runApp(
     ProviderScope(
@@ -58,6 +39,25 @@ void main() async {
       child: const RetroMusicApp(),
     ),
   );
+}
+
+// Initialize audio service handler for system music player & lock screen controls
+Future<AudioPlayerHandler> _startAudioService() async {
+  try {
+    return await AudioService.init(
+      builder: () => AudioPlayerHandler(),
+      config: const AudioServiceConfig(
+        androidNotificationChannelId: 'com.retro.mymusic.channel.audio',
+        androidNotificationChannelName: '8-Bit Retro Music Player',
+        androidNotificationOngoing: false,
+        androidStopForegroundOnPause: false,
+        androidNotificationIcon: 'drawable/ic_notification',
+      ),
+    );
+  } catch (e) {
+    debugPrint('AudioService.init fallback: $e');
+    return AudioPlayerHandler();
+  }
 }
 
 class RetroMusicApp extends ConsumerStatefulWidget {
@@ -91,10 +91,12 @@ class _RetroMusicAppState extends ConsumerState<RetroMusicApp> with WidgetsBindi
 
   @override
   Widget build(BuildContext context) {
-    final isDark = ref.watch(themeProvider);
+    final isDark       = ref.watch(themeProvider);
     final paletteState = ref.watch(paletteProvider);
-    final activeFont = ref.watch(fontProvider);
+    final activeFont   = ref.watch(fontProvider);
     final onboardingCompleted = ref.watch(onboardingProvider);
+
+    // ── Retro 8-bit arcade (only active design system) ───────────────────
     final lightTheme = RetroTheme.lightTheme(
       paletteId: paletteState.lightPaletteId,
       fontFamily: activeFont,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/retro_theme.dart';
+import '../../core/theme/material_theme.dart';
 import '../../domain/models/song.dart';
 import '../providers/mini_player_settings_provider.dart';
 import '../providers/player_provider.dart';
@@ -91,6 +92,19 @@ class _RetroMiniPlayerArtState extends ConsumerState<RetroMiniPlayerArt>
         _syncAnimation(playing, newSettings.isRotating, newSettings.style);
       },
     );
+
+    final isMd3 = Theme.of(context).extension<MaterialThemeTokens>() != null;
+    if (isMd3) {
+      return RetroAlbumArt(
+        artPath: widget.song.artPath,
+        title: widget.song.title,
+        artist: widget.song.artist,
+        width: widget.size,
+        height: widget.size,
+        borderRadius: BorderRadius.circular(8.0),
+        placeholderIconSize: 20,
+      );
+    }
 
     final retro = context.retro;
     final theme = Theme.of(context);

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/retro_theme.dart';
 import '../../core/theme/retro_typography.dart';
+import '../../core/theme/material_theme.dart';
 import '../../domain/models/playlist.dart';
 import '../../domain/models/song.dart';
 import '../providers/playlist_provider.dart';
@@ -136,15 +137,19 @@ class _CreatePlaylistModalState extends ConsumerState<CreatePlaylistModal> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isMd3 = Theme.of(context).extension<MaterialThemeTokens>() != null;
+    final isModern = context.isNothingTheme || isMd3;
     final retro = context.retro;
 
     return AlertDialog(
-      backgroundColor: theme.colorScheme.surface,
+      backgroundColor: isMd3 ? context.md3.surfaceContainerHigh : theme.colorScheme.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: context.isNothingTheme
-            ? BorderRadius.circular(16)
-            : BorderRadius.zero,
-        side: context.isNothingTheme
+        borderRadius: isMd3
+            ? BorderRadius.circular(28)
+            : (context.isNothingTheme
+                ? BorderRadius.circular(16)
+                : BorderRadius.zero),
+        side: (context.isNothingTheme && !isMd3)
             ? BorderSide(color: context.nothing.borderSubtle, width: 0.5)
             : BorderSide.none,
       ),
@@ -159,10 +164,10 @@ class _CreatePlaylistModalState extends ConsumerState<CreatePlaylistModal> {
             decoration: BoxDecoration(
               color: theme.colorScheme.primary,
               border: Border.all(
-                color: context.isNothingTheme ? Colors.transparent : retro.borderColor,
-                width: context.isNothingTheme ? 0 : 2.0,
+                color: isModern ? Colors.transparent : retro.borderColor,
+                width: isModern ? 0 : 2.0,
               ),
-              borderRadius: context.isNothingTheme
+              borderRadius: isModern
                   ? BorderRadius.circular(999)
                   : BorderRadius.zero,
             ),
@@ -174,17 +179,22 @@ class _CreatePlaylistModalState extends ConsumerState<CreatePlaylistModal> {
           Expanded(
             child: Text(
               widget.isInitialEmptyPrompt
-                  ? (context.isNothingTheme ? 'Create First Playlist' : 'CREATE FIRST PLAYLIST')
-                  : (context.isNothingTheme ? 'New Playlist' : 'NEW PLAYLIST'),
-              style: context.isNothingTheme
-                  ? NothingTypography.headline(
+                  ? (isModern ? 'Create First Playlist' : 'CREATE FIRST PLAYLIST')
+                  : (isModern ? 'New Playlist' : 'NEW PLAYLIST'),
+              style: isMd3
+                  ? theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
                       color: theme.colorScheme.onSurface,
-                      fontSize: 16,
                     )
-                  : RetroTypography.pixelHeader(
-                      color: theme.colorScheme.onSurface,
-                      fontSize: 12,
-                    ),
+                  : (context.isNothingTheme
+                      ? NothingTypography.headline(
+                          color: theme.colorScheme.onSurface,
+                          fontSize: 16,
+                        )
+                      : RetroTypography.pixelHeader(
+                          color: theme.colorScheme.onSurface,
+                          fontSize: 12,
+                        )),
             ),
           ),
         ],

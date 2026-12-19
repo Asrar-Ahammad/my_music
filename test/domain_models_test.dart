@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_music/domain/models/audio_quality.dart';
 import 'package:my_music/domain/models/song.dart';
@@ -211,7 +213,7 @@ void main() {
       expect(playlist.getValidSongCount([], isLoading: true), equals(3));
     });
 
-    test('Playlist customArtPath and resolveArtPath fallback logic', () {
+    test('Playlist customArtPath and resolveArtPath fallback logic', () async {
       final now = DateTime.now();
       const s1 = Song(
         id: 's1',
@@ -273,19 +275,22 @@ void main() {
       expect(pEmptyOrNoArt.resolveArtPath(songs), isNull);
 
       // 4. Custom art takes priority over song artworks
+      final dir = await Directory.systemTemp.createTemp('custom-cover-');
+      addTearDown(() => dir.delete(recursive: true));
+      final cover = await File('${dir.path}/custom_playlist_cover.jpg').create();
       final pCustom = Playlist(
         id: 'p4',
         name: 'Custom Art Playlist',
         songIds: ['s1', 's2'],
         createdAt: now,
-        customArtPath: '/data/user/0/images/custom_playlist_cover.jpg',
+        customArtPath: cover.path,
       );
-      expect(pCustom.resolveArtPath(songs), equals('/data/user/0/images/custom_playlist_cover.jpg'));
+      expect(pCustom.resolveArtPath(songs), equals(cover.path));
 
       // 5. Serialization with customArtPath
       final pCustomMap = pCustom.toMap();
       final pCustomRestored = Playlist.fromMap(pCustomMap);
-      expect(pCustomRestored.customArtPath, equals('/data/user/0/images/custom_playlist_cover.jpg'));
+      expect(pCustomRestored.customArtPath, equals(cover.path));
 
       // 6. Clearing custom art with copyWith(clearCustomArt: true)
       final cleared = pCustom.copyWith(clearCustomArt: true);

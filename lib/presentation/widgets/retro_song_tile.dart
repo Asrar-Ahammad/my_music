@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/retro_colors.dart';
 import '../../core/theme/retro_theme.dart';
 import '../../core/theme/retro_typography.dart';
+import '../../core/theme/material_theme.dart';
 import '../../core/utils/duration_formatter.dart';
 import '../../domain/models/song.dart';
 import '../providers/font_provider.dart';
@@ -115,11 +116,13 @@ class RetroSongTile extends ConsumerWidget {
     final isFavorite = ref.watch(
       libraryProvider.select((s) => s.songFavoriteMap[song.id] ?? song.isFavorite),
     );
+    final isMd3 = Theme.of(context).extension<MaterialThemeTokens>() != null;
     final isNothing = context.isNothingTheme;
-    final isModern = isNothing;
+    final isModern = isNothing || isMd3;
 
     final tileContent = RepaintBoundary(
       child: InkWell(
+        borderRadius: isModern ? BorderRadius.circular(12) : null,
         onLongPress: selectionMode ? null : onLongPress,
         onTap: selectionMode
             ? (onToggleSelect ?? () {})
@@ -127,16 +130,22 @@ class RetroSongTile extends ConsumerWidget {
         child: Container(
           decoration: BoxDecoration(
             color: isSelected
-                ? theme.colorScheme.primary.withValues(alpha: isModern ? 0.12 : 0.18)
+                ? (isMd3
+                    ? theme.colorScheme.primaryContainer.withValues(alpha: 0.6)
+                    : theme.colorScheme.primary.withValues(alpha: isModern ? 0.12 : 0.18))
                 : isCurrent
-                    ? theme.colorScheme.primary.withValues(alpha: isNothing ? 0.10 : 0.14)
+                    ? (isMd3
+                        ? theme.colorScheme.secondaryContainer.withValues(alpha: 0.5)
+                        : theme.colorScheme.primary.withValues(alpha: isNothing ? 0.10 : 0.14))
                     : Colors.transparent,
             border: isCurrent
-                ? (isNothing
-                    ? Border.all(color: theme.colorScheme.primary.withValues(alpha: 0.35), width: 0.5)
-                    : Border.all(color: theme.colorScheme.primary, width: 1.5))
+                ? (isMd3
+                    ? null
+                    : (isNothing
+                        ? Border.all(color: theme.colorScheme.primary.withValues(alpha: 0.35), width: 0.5)
+                        : Border.all(color: theme.colorScheme.primary, width: 1.5)))
                 : null,
-            borderRadius: isModern ? BorderRadius.circular(10) : BorderRadius.zero,
+            borderRadius: isModern ? BorderRadius.circular(12) : BorderRadius.zero,
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -158,8 +167,10 @@ class RetroSongTile extends ConsumerWidget {
                       border: Border.all(
                         color: isSelected
                             ? theme.colorScheme.primary
-                            : (isNothing ? context.nothing.borderColor : retro.borderColor),
-                        width: isModern ? 1.2 : 2.0,
+                            : (isMd3
+                                ? theme.colorScheme.outline
+                                : (isNothing ? context.nothing.borderColor : retro.borderColor)),
+                        width: isModern ? 1.5 : 2.0,
                       ),
                       borderRadius: isModern ? BorderRadius.circular(6) : BorderRadius.zero,
                     ),
@@ -178,31 +189,38 @@ class RetroSongTile extends ConsumerWidget {
                   child: Text(
                     trackNumStr,
                     textAlign: TextAlign.center,
-                    style: isNothing
-                        ? TextStyle(
-                            fontFamily: 'GeistMono',
+                    style: isMd3
+                        ? theme.textTheme.labelMedium?.copyWith(
                             color: isCurrent
                                 ? theme.colorScheme.primary
-                                : theme.colorScheme.onSurface.withValues(alpha: 0.45),
-                            fontSize: (indexFontSize * 1.1).clamp(11.0, 14.0),
-                            fontWeight: FontWeight.w500,
+                                : theme.colorScheme.onSurfaceVariant,
+                            fontWeight: isCurrent ? FontWeight.bold : FontWeight.w600,
                           )
-                        : isSatoshi
+                        : (isNothing
                             ? TextStyle(
-                                fontFamily: 'Satoshi',
+                                fontFamily: 'GeistMono',
                                 color: isCurrent
                                     ? theme.colorScheme.primary
-                                    : theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                                fontSize: RetroTypography.effectiveSatoshiSize(indexFontSize),
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.1,
+                                    : theme.colorScheme.onSurface.withValues(alpha: 0.45),
+                                fontSize: (indexFontSize * 1.1).clamp(11.0, 14.0),
+                                fontWeight: FontWeight.w500,
                               )
-                            : RetroTypography.pixelBadge(
-                                color: isCurrent
-                                    ? theme.colorScheme.primary
-                                    : theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                                fontSize: indexFontSize,
-                              ),
+                            : isSatoshi
+                                ? TextStyle(
+                                    fontFamily: 'Satoshi',
+                                    color: isCurrent
+                                        ? theme.colorScheme.primary
+                                        : theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                                    fontSize: RetroTypography.effectiveSatoshiSize(indexFontSize),
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.1,
+                                  )
+                                : RetroTypography.pixelBadge(
+                                    color: isCurrent
+                                        ? theme.colorScheme.primary
+                                        : theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                                    fontSize: indexFontSize,
+                                  )),
                   ),
                 ),
               ),
@@ -237,33 +255,40 @@ class RetroSongTile extends ConsumerWidget {
                       Flexible(
                         child: Text(
                           song.title,
-                          style: isNothing
-                              ? TextStyle(
-                                  fontFamily: 'Geist',
+                          style: isMd3
+                              ? theme.textTheme.titleMedium?.copyWith(
                                   color: isCurrent
                                       ? theme.colorScheme.primary
                                       : theme.colorScheme.onSurface,
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w500,
-                                  letterSpacing: -0.1,
+                                  fontWeight: isCurrent ? FontWeight.bold : FontWeight.w600,
                                 )
-                              : isSatoshi
+                              : (isNothing
                                   ? TextStyle(
-                                      fontFamily: 'Satoshi',
+                                      fontFamily: 'Geist',
                                       color: isCurrent
                                           ? theme.colorScheme.primary
                                           : theme.colorScheme.onSurface,
-                                      fontSize: 16.5,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: 0.15,
-                                      height: 1.25,
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w500,
+                                      letterSpacing: -0.1,
                                     )
-                                  : RetroTypography.pixelHeader(
-                                      color: isCurrent
-                                          ? theme.colorScheme.primary
-                                          : theme.colorScheme.onSurface,
-                                      fontSize: 11,
-                                    ),
+                                  : isSatoshi
+                                      ? TextStyle(
+                                          fontFamily: 'Satoshi',
+                                          color: isCurrent
+                                              ? theme.colorScheme.primary
+                                              : theme.colorScheme.onSurface,
+                                          fontSize: 16.5,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: 0.15,
+                                          height: 1.25,
+                                        )
+                                      : RetroTypography.pixelHeader(
+                                          color: isCurrent
+                                              ? theme.colorScheme.primary
+                                              : theme.colorScheme.onSurface,
+                                          fontSize: 11,
+                                        )),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -281,26 +306,30 @@ class RetroSongTile extends ConsumerWidget {
                   const SizedBox(height: 4),
                   Text(
                     subtitleText,
-                    style: isNothing
-                        ? TextStyle(
-                            fontFamily: 'Geist',
-                            color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                            fontSize: 12.0,
-                            fontWeight: FontWeight.w400,
+                    style: isMd3
+                        ? theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
                           )
-                        : isSatoshi
+                        : (isNothing
                             ? TextStyle(
-                                fontFamily: 'Satoshi',
-                                color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w500,
-                                letterSpacing: 0.1,
-                                height: 1.2,
+                                fontFamily: 'Geist',
+                                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                                fontSize: 12.0,
+                                fontWeight: FontWeight.w400,
                               )
-                            : RetroTypography.retroMono(
-                                color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                                fontSize: 15.5,
-                              ),
+                            : isSatoshi
+                                ? TextStyle(
+                                    fontFamily: 'Satoshi',
+                                    color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w500,
+                                    letterSpacing: 0.1,
+                                    height: 1.2,
+                                  )
+                                : RetroTypography.retroMono(
+                                    color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                                    fontSize: 15.5,
+                                  )),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),

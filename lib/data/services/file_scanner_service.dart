@@ -378,6 +378,31 @@ class FileScannerService {
     if (filePaths.isEmpty) return [];
 
     final cache = preloadedCache ?? _storageService.getCachedSongEntries();
+    final result = await compute(_scanBatch, (
+      paths: filePaths.toSet().toList(),
+      cache: cache,
+      favorites: favoriteIds,
+      covers: await getCoversDirectoryPath(),
+    ));
+    if (result.entries.isNotEmpty) {
+      await _storageService.saveCachedSongEntries(result.entries);
+    }
+    return result.songs;
+  }
+
+  // Resolve platform paths on the main isolate. Only transfer plain data.
+  static Future<({List<Song> songs, Map<String, Map<String, dynamic>> entries})>
+      _scanBatch(({
+        List<String> paths,
+        Map<String, Map<String, dynamic>> cache,
+        Set<String>? favorites,
+        String covers,
+      }) request) async {
+    _cachedCoversDir = request.covers;
+    final scanner = FileScannerService();
+    final filePaths = request.paths;
+    final cache = request.cache;
+    final favoriteIds = request.favorites;
     final songs = <Song>[];
     final filesToScan = <String>[];
     final newEntriesToSave = <String, Map<String, dynamic>>{};
@@ -414,7 +439,7 @@ class FileScannerService {
         final chunk = filesToScan.sublist(i, end);
 
         final parsedChunk = await Future.wait(chunk.map((filePath) async {
-          final song = await scanSingleFile(filePath, favoriteIds: favoriteIds);
+          final song = await scanner.scanSingleFile(filePath, favoriteIds: favoriteIds);
           if (song != null) {
             try {
               final stat = File(filePath).statSync();
@@ -448,12 +473,8 @@ class FileScannerService {
         }
       }
 
-      if (newEntriesToSave.isNotEmpty) {
-        await _storageService.saveCachedSongEntries(newEntriesToSave);
-      }
     }
-
-    return songs;
+    return (songs: songs, entries: newEntriesToSave);
   }
 
   /// Scan a list of specific audio files
@@ -462,7 +483,10 @@ class FileScannerService {
   }
 
   /// Scan a directory recursively for audio files (asynchronous & non-blocking)
-  Future<List<Song>> scanDirectory(String rawDirPath, {Set<String>? favoriteIds}) async {
+  static List<FileSystemEntity> _listRecursive(String path) =>
+      Directory(path).listSync(recursive: true, followLinks: false);
+
+  Future<List<Song>> scanDirectory(String rawDirPath, {Set<String>? favoriteIds, Set<String>? excludePaths}) async {
     final normalized = normalizeFolderPath(rawDirPath);
 
     try {
@@ -487,7 +511,7 @@ class FileScannerService {
       } catch (listErr) {
         // Fallback to sync list if stream fails
         try {
-          final entities = dir.listSync(recursive: true, followLinks: false);
+          final entities = await compute(_listRecursive, dir.path);
           for (final entity in entities) {
             if (entity is File) {
               final ext = p.extension(entity.path).toLowerCase();
@@ -500,6 +524,7 @@ class FileScannerService {
         } catch (_) {}
       }
 
+      if (excludePaths != null) audioFilePaths.removeWhere(excludePaths.contains);
       return await scanFilesWithCache(audioFilePaths, favoriteIds: favoriteIds);
     } catch (e) {
       debugPrint('Directory scan note: $e');

@@ -77,7 +77,7 @@ class AudioRepository {
 
     // 3. Scanned user-selected folders (covers non-Android / fallback)
     for (final folder in userFolders) {
-      final scanned = await _scannerService.scanDirectory(folder, favoriteIds: favorites);
+      final scanned = await _scannerService.scanDirectory(folder, favoriteIds: favorites, excludePaths: seenPaths);
       for (final s in scanned) {
         if (!seenPaths.contains(s.uri)) {
           seenPaths.add(s.uri);
@@ -89,7 +89,7 @@ class AudioRepository {
     // 4. User picked individual/multiple files
     final customFiles = _storageService.getCustomFilePaths();
     if (customFiles.isNotEmpty) {
-      final scannedFiles = await _scannerService.scanFiles(customFiles, favoriteIds: favorites);
+      final scannedFiles = await _scannerService.scanFiles(customFiles.where((path) => !seenPaths.contains(path)).toList(), favoriteIds: favorites);
       for (final s in scannedFiles) {
         if (!seenPaths.contains(s.uri)) {
           seenPaths.add(s.uri);

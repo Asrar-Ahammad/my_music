@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/retro_theme.dart';
 import '../../core/theme/retro_typography.dart';
+import '../../core/theme/material_theme.dart';
 import 'retro_badge.dart';
 import 'retro_icon.dart';
 
-/// An 8-bit retro arcade loading and scanning indicator.
+/// Loading and scanning indicator adapting to the active theme:
+/// - **Material 3**: Expressive tonal card, circular & linear progress indicators, MD3 typography.
+/// - **Retro mode**: 8-bit retro arcade loading with stepped rotation and segmented scan bar.
 class RetroLoadingState extends StatefulWidget {
   final String title;
   final String subtitle;
@@ -45,6 +48,128 @@ class _RetroLoadingStateState extends State<RetroLoadingState>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isMd3 = context.isMd3;
+
+    if (isMd3) {
+      final md3 = context.md3;
+      if (widget.isCompact) {
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          decoration: BoxDecoration(
+            color: md3.surfaceContainerHigh,
+            borderRadius: md3.radiusSmall,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.0,
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  widget.title,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        );
+      }
+
+      return Center(
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 380),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+            decoration: BoxDecoration(
+              color: md3.surfaceContainerHigh,
+              borderRadius: md3.radiusLarge,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.08),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                if (widget.badgeText != null) ...[
+                  RetroBadge(
+                    text: widget.badgeText!,
+                    backgroundColor: theme.colorScheme.secondaryContainer,
+                    textColor: theme.colorScheme.onSecondaryContainer,
+                    fontSize: 11,
+                  ),
+                  const SizedBox(height: 20),
+                ],
+                Container(
+                  width: 60,
+                  height: 60,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primaryContainer,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Center(
+                    child: SizedBox(
+                      width: 28,
+                      height: 28,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 3.0,
+                        strokeCap: StrokeCap.round,
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  widget.title,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: theme.colorScheme.onSurface,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  widget.subtitle,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 22),
+                ClipRRect(
+                  borderRadius: md3.radiusFull,
+                  child: LinearProgressIndicator(
+                    minHeight: 4,
+                    color: theme.colorScheme.primary,
+                    backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     final retro = context.retro;
 
     if (widget.isCompact) {

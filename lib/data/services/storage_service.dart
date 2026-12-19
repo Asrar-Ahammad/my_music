@@ -27,16 +27,29 @@ class StorageService {
     } else {
       await Hive.initFlutter();
     }
-    _settingsBox = await Hive.openBox(AppConstants.settingsBox);
-    _playlistsBox = await Hive.openBox(AppConstants.playlistsBox);
-    _favoritesBox = await Hive.openBox(AppConstants.favoritesBox);
-    _scanFoldersBox = await Hive.openBox(AppConstants.scanFoldersBox);
-    try {
-      _songsCacheBox = await Hive.openBox(AppConstants.songsCacheBox);
-    } catch (_) {}
-    try {
-      _aiSongTagsBox = await Hive.openBox(AppConstants.aiSongTagsBox);
-    } catch (_) {}
+    Future<Box?> optionalBox(String name) async {
+      try {
+        return await Hive.openBox(name);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final boxes = await Future.wait<Box?>([
+      Hive.openBox(AppConstants.settingsBox),
+      Hive.openBox(AppConstants.playlistsBox),
+      Hive.openBox(AppConstants.favoritesBox),
+      Hive.openBox(AppConstants.scanFoldersBox),
+      optionalBox(AppConstants.songsCacheBox),
+      optionalBox(AppConstants.aiSongTagsBox),
+    ]);
+    _settingsBox = boxes[0]!;
+    _playlistsBox = boxes[1]!;
+    _favoritesBox = boxes[2]!;
+    _scanFoldersBox = boxes[3]!;
+    _songsCacheBox = boxes[4];
+    _aiSongTagsBox = boxes[5];
+    _savedQueue = _savedOriginal = null;
     try {
       await ListeningHistoryService().init();
       await ListeningHistoryService().pruneOldEvents(
@@ -627,14 +640,36 @@ class StorageService {
   }
 
   // --- Preserved Playback State (Mini Player & Now Playing) ---
+  List<Song>? _savedQueue, _savedOriginal;
+
+  // Song equality compares IDs only. A replacement may have new metadata.
+  bool _unchanged(List<Song>? previous, List<Song> next) {
+    if (previous == null || previous.length != next.length) return false;
+    for (var i = 0; i < next.length; i++) {
+      if (!identical(previous[i], next[i])) return false;
+    }
+    return true;
+  }
+
   Map<String, dynamic>? getSavedPlaybackState() {
     try {
       final raw = _settingsBox.get('saved_playback_state');
-      if (raw is Map) {
-        return Map<String, dynamic>.from(raw);
+      if (raw is! Map) return null;
+      final state = Map<String, dynamic>.from(raw);
+      // Legacy records already contain both lists and the position.
+      if (!state.containsKey('queue')) {
+        final snapshot = _settingsBox.get('playback_queue') as Map;
+        final tracks = snapshot['tracks'] as List;
+        for (final key in ['queue', 'originalQueue']) {
+          state[key] = (snapshot[key] as List).map((i) => tracks[i as int]).toList();
+        }
       }
-    } catch (_) {}
-    return null;
+      final checkpoint = _settingsBox.get('playback_position');
+      if (checkpoint is Map) state.addAll(Map<String, dynamic>.from(checkpoint));
+      return state;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> savePlaybackState({
@@ -648,34 +683,54 @@ class StorageService {
     String? playlistId,
   }) async {
     try {
-      await _settingsBox.put('saved_playback_state', {
-        'song': currentSong.toMap(),
-        'positionMs': position.inMilliseconds,
-        'queue': queue.take(500).map((s) => s.toMap()).toList(),
-        'originalQueue': originalQueue.take(500).map((s) => s.toMap()).toList(),
-        'currentIndex': currentIndex,
-        'isShuffle': isShuffle,
-        'loopMode': loopMode,
-        'playlistId': playlistId,
-        'savedAt': DateTime.now().millisecondsSinceEpoch,
-      });
-    } catch (_) {}
+      final updates = <String, dynamic>{
+        'saved_playback_state': {
+          'song': currentSong.toMap(),
+          'currentIndex': currentIndex,
+          'isShuffle': isShuffle,
+          'loopMode': loopMode,
+          'playlistId': playlistId,
+        },
+        'playback_position': _checkpoint(position),
+      };
+      if (!_unchanged(_savedQueue, queue) || !_unchanged(_savedOriginal, originalQueue)) {
+        final indices = Map<Song, int>.identity();
+        List<int> encode(List<Song> songs) => [
+          for (final song in songs) indices.putIfAbsent(song, () => indices.length),
+        ];
+        final order = encode(queue);
+        final original = encode(originalQueue);
+        final tracks = List<Map<String, dynamic>>.filled(indices.length, const {});
+        indices.forEach((song, index) => tracks[index] = song.toMap());
+        updates['playback_queue'] = {
+          'tracks': tracks, 'queue': order, 'originalQueue': original,
+        };
+        _savedQueue = List.of(queue);
+        _savedOriginal = List.of(originalQueue);
+      }
+      await _settingsBox.putAll(updates);
+    } catch (_) {
+      _savedQueue = _savedOriginal = null;
+    }
   }
+
+  Map<String, int> _checkpoint(Duration position) => {
+    'positionMs': position.inMilliseconds,
+    'savedAt': DateTime.now().millisecondsSinceEpoch,
+  };
 
   Future<void> savePlaybackPosition(Duration position) async {
     try {
-      final state = getSavedPlaybackState();
-      if (state != null) {
-        state['positionMs'] = position.inMilliseconds;
-        state['savedAt'] = DateTime.now().millisecondsSinceEpoch;
-        await _settingsBox.put('saved_playback_state', state);
+      if (_settingsBox.containsKey('saved_playback_state')) {
+        await _settingsBox.put('playback_position', _checkpoint(position));
       }
     } catch (_) {}
   }
 
   Future<void> clearSavedPlaybackState() async {
+    _savedQueue = _savedOriginal = null;
     try {
-      await _settingsBox.delete('saved_playback_state');
+      await _settingsBox.deleteAll(['saved_playback_state', 'playback_queue', 'playback_position']);
     } catch (_) {}
   }
 

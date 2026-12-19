@@ -77,7 +77,26 @@ class RetroThemeTokens extends ThemeExtension<RetroThemeTokens> {
 }
 
 extension RetroThemeContext on BuildContext {
-  RetroThemeTokens get retro => Theme.of(this).extension<RetroThemeTokens>()!;
+  /// Returns the [RetroThemeTokens] extension, or a safe Material-fallback
+  /// when the Material 3 theme is active (extension not registered).
+  RetroThemeTokens get retro {
+    final ext = Theme.of(this).extension<RetroThemeTokens>();
+    if (ext != null) return ext;
+    // Fallback: derive sensible values from the active ColorScheme so
+    // widgets that read context.retro don't crash in Material mode.
+    final cs = Theme.of(this).colorScheme;
+    return RetroThemeTokens(
+      borderColor: cs.outline,
+      cardColor: cs.surfaceContainerHigh,
+      accentGreen: const Color(0xFF56C483),
+      accentYellow: const Color(0xFFEEB039),
+      accentPurple: const Color(0xFFA976CB),
+      disabledColor: cs.onSurface.withValues(alpha: 0.12),
+      borderWidth: 1.0,
+      isDark: cs.brightness == Brightness.dark,
+    );
+  }
+
   bool get isNothingTheme => false;
   RetroThemeTokens get nothing => retro;
 }

@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/retro_theme.dart';
 import '../../core/theme/retro_typography.dart';
+import '../../core/theme/material_theme.dart';
 import '../../core/utils/duration_formatter.dart';
 
-/// Pixel-styled seek bar for 8-bit retro arcade.
+/// Seek bar adapting to the active theme:
+/// - **Material 3**: Expressive MD3 Slider with smooth thumb, tonal inactive track, and labelSmall timers.
+/// - **Retro mode**: Pixel-styled seek bar with chunky borders and pixel thumb.
 class RetroSlider extends StatefulWidget {
   final Duration position;
   final Duration duration;
@@ -33,11 +36,9 @@ class _RetroSliderState extends State<RetroSlider> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final retro = context.retro;
+    final isMd3 = Theme.of(context).extension<MaterialThemeTokens>() != null;
 
     final actColor = widget.activeColor ?? theme.colorScheme.primary;
-    final inactColor = widget.inactiveColor ?? retro.cardColor;
-    final borderCol = retro.borderColor;
 
     final totalMs =
         widget.duration.inMilliseconds > 0 ? widget.duration.inMilliseconds : 1;
@@ -47,6 +48,74 @@ class _RetroSliderState extends State<RetroSlider> {
     final displayPosition = _isDragging
         ? Duration(milliseconds: (_dragValue * totalMs).round())
         : widget.position;
+
+    if (isMd3) {
+      final inactColor = widget.inactiveColor ?? theme.colorScheme.surfaceContainerHighest;
+
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 4.0,
+              activeTrackColor: actColor,
+              inactiveTrackColor: inactColor,
+              thumbColor: actColor,
+              thumbShape: const RoundSliderThumbShape(
+                enabledThumbRadius: 6.0,
+                pressedElevation: 4.0,
+              ),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 18.0),
+              overlayColor: actColor.withValues(alpha: 0.12),
+            ),
+            child: Slider(
+              value: effectiveProgress,
+              onChanged: (val) {
+                setState(() {
+                  _isDragging = true;
+                  _dragValue = val;
+                });
+              },
+              onChangeEnd: (val) {
+                setState(() {
+                  _isDragging = false;
+                });
+                final targetMs = (val * totalMs).round();
+                widget.onSeek(Duration(milliseconds: targetMs));
+              },
+            ),
+          ),
+          if (widget.showTimeLabels) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    DurationFormatter.format(displayPosition),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  Text(
+                    DurationFormatter.format(widget.duration),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      );
+    }
+
+    final retro = context.retro;
+    final inactColor = widget.inactiveColor ?? retro.cardColor;
+    final borderCol = retro.borderColor;
 
     return Column(
       mainAxisSize: MainAxisSize.min,

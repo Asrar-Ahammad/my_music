@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/retro_theme.dart';
 import '../../core/theme/retro_typography.dart';
+import '../../core/theme/material_theme.dart';
 import '../../core/utils/permission_helper.dart';
 import '../../data/services/file_scanner_service.dart';
 import '../providers/equalizer_provider.dart';
@@ -33,26 +34,32 @@ class _ScanOptionsDialogState extends ConsumerState<ScanOptionsDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isMd3 = Theme.of(context).extension<MaterialThemeTokens>() != null;
     final retro = context.retro;
     final libraryNotifier = ref.read(libraryProvider.notifier);
     final settingsRepo = ref.read(settingsRepositoryProvider);
 
     return AlertDialog(
-      backgroundColor: theme.colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.zero,
+      backgroundColor: isMd3 ? context.md3.surfaceContainerHigh : theme.colorScheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: isMd3 ? BorderRadius.circular(28) : BorderRadius.zero,
       ),
       title: Row(
         children: [
-          RetroIcon('folder', size: 20, color: theme.colorScheme.onSurface),
-          const SizedBox(width: 8),
+          RetroIcon('folder', size: 24, color: theme.colorScheme.primary),
+          const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'IMPORT LOCAL MUSIC',
-              style: RetroTypography.pixelHeader(
-                color: theme.colorScheme.onSurface,
-                fontSize: 12,
-              ),
+              isMd3 ? 'Import Local Music' : 'IMPORT LOCAL MUSIC',
+              style: isMd3
+                  ? theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: theme.colorScheme.onSurface,
+                    )
+                  : RetroTypography.pixelHeader(
+                      color: theme.colorScheme.onSurface,
+                      fontSize: 12,
+                    ),
             ),
           ),
         ],
@@ -66,13 +73,14 @@ class _ScanOptionsDialogState extends ConsumerState<ScanOptionsDialog> {
             children: [
                 // Option 1: Select Specific Music Folder
                 _buildOptionButton(
-                  title: 'SELECT MUSIC FOLDER',
+                  title: isMd3 ? 'Select Music Folder' : 'SELECT MUSIC FOLDER',
                   subtitle: 'Choose a specific folder from device storage',
                   badge: 'RECOMMENDED',
-                  badgeColor: retro.accentGreen,
+                  badgeColor: isMd3 ? theme.colorScheme.primaryContainer : retro.accentGreen,
+                  badgeTextColor: isMd3 ? theme.colorScheme.onPrimaryContainer : Colors.black,
                   icon: 'folder',
-                  iconBg: retro.accentGreen,
-                  iconColor: Colors.black,
+                  iconBg: isMd3 ? theme.colorScheme.primaryContainer : retro.accentGreen,
+                  iconColor: isMd3 ? theme.colorScheme.primary : Colors.black,
                   onPressed: () async {
                     try {
                       await PermissionHelper.requestStoragePermission();
@@ -100,42 +108,68 @@ class _ScanOptionsDialogState extends ConsumerState<ScanOptionsDialog> {
                     }
                   },
                 ),
+                const SizedBox(height: 8),
 
-                const SizedBox(height: 10),
-
-                // Option 2: Select Audio Files directly (No permissions needed)
+                // Option 2: Quick Rescan Existing Library
                 _buildOptionButton(
-                  title: 'SELECT AUDIO FILES',
-                  subtitle: 'Pick FLAC, MP3, WAV files directly',
-                  badge: 'FILES',
-                  badgeColor: theme.colorScheme.primary,
-                  icon: 'plus',
-                  iconBg: theme.colorScheme.primary,
-                  iconColor: Colors.white,
+                  title: isMd3 ? 'Quick Rescan' : 'QUICK RESCAN',
+                  subtitle: 'Reload music from known folders & cache',
+                  badge: null,
+                  icon: 'refresh',
+                  iconBg: isMd3 ? theme.colorScheme.surfaceContainerHighest : retro.cardColor,
+                  iconColor: isMd3 ? theme.colorScheme.primary : theme.colorScheme.primary,
                   onPressed: () async {
-                    try {
-                      final files = await FilePickerPlatform.instance.pickFiles(
-                        type: FileType.custom,
-                        allowedExtensions: ['mp3', 'wav', 'flac', 'aac', 'm4a', 'ogg'],
+                    Navigator.of(context).pop();
+                    await libraryNotifier.rescanLibrary();
+                    if (context.mounted) {
+                      final total = ref.read(libraryProvider).allSongs.length;
+                      RetroToast.show(
+                        context,
+                        'RESCAN COMPLETE: $total TRACKS LOADED',
+                        icon: 'refresh',
                       );
+                    }
+                  },
+                ),
+                const SizedBox(height: 8),
 
-                      if (files.isNotEmpty) {
-                        final validPaths = files.map((f) => f.path).whereType<String>().toList();
-                        if (validPaths.isNotEmpty) {
-                          await libraryNotifier.addCustomAudioFiles(validPaths);
-                          if (context.mounted) {
-                            Navigator.of(context).pop();
-                            RetroToast.show(
-                              context,
-                              'IMPORTED ${validPaths.length} AUDIO FILES',
-                              icon: 'music',
-                              iconColor: theme.colorScheme.primary,
-                            );
-                          }
-                        }
+                // Option 3: Full Deep Device Storage Scan
+                _buildOptionButton(
+                  title: isMd3 ? 'Deep Storage Scan' : 'DEEP STORAGE SCAN',
+                  subtitle: 'Search all shared storage for audio files',
+                  badge: 'SLOW',
+                  badgeColor: isMd3 ? theme.colorScheme.errorContainer : retro.accentYellow,
+                  badgeTextColor: isMd3 ? theme.colorScheme.onErrorContainer : Colors.black,
+                  icon: 'search',
+                  iconBg: isMd3 ? theme.colorScheme.surfaceContainerHighest : retro.cardColor,
+                  iconColor: isMd3 ? theme.colorScheme.onSurfaceVariant : theme.colorScheme.onSurface,
+                  onPressed: () async {
+                    Navigator.of(context).pop();
+                    RetroToast.show(
+                      context,
+                      'STARTING DEEP SCAN...',
+                      icon: 'search',
+                    );
+                    try {
+                      await libraryNotifier.rescanLibrary();
+                      if (context.mounted) {
+                        final total = ref.read(libraryProvider).allSongs.length;
+                        RetroToast.show(
+                          context,
+                          'SCAN FINISHED: $total TRACKS IN LIBRARY',
+                          icon: 'check',
+                          iconColor: theme.colorScheme.secondary,
+                        );
                       }
                     } catch (e) {
-                      setState(() => _status = 'File picker note: $e');
+                      if (context.mounted) {
+                        RetroToast.show(
+                          context,
+                          'SCAN ERROR: $e',
+                          icon: 'close',
+                          iconColor: theme.colorScheme.error,
+                        );
+                      }
                     }
                   },
                 ),
@@ -145,12 +179,20 @@ class _ScanOptionsDialogState extends ConsumerState<ScanOptionsDialog> {
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: Colors.red.withValues(alpha: 0.1),
-                      border: Border.all(color: Colors.red, width: 1.5),
+                      color: isMd3 ? theme.colorScheme.errorContainer : retro.cardColor,
+                      border: isMd3
+                          ? null
+                          : Border.all(
+                              color: retro.borderColor,
+                              width: 1.5,
+                            ),
+                      borderRadius: isMd3 ? BorderRadius.circular(8) : BorderRadius.zero,
                     ),
                     child: Text(
                       _status,
-                      style: RetroTypography.retroMono(color: theme.colorScheme.onSurface, fontSize: 13),
+                      style: isMd3
+                          ? theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onErrorContainer)
+                          : RetroTypography.retroMono(color: theme.colorScheme.onSurface, fontSize: 13),
                     ),
                   ),
                 ],
@@ -161,7 +203,8 @@ class _ScanOptionsDialogState extends ConsumerState<ScanOptionsDialog> {
       actions: [
         RetroButton(
           isCompact: true,
-          label: 'CANCEL',
+          label: isMd3 ? 'Cancel' : 'CANCEL',
+          md3Text: isMd3,
           backgroundColor: retro.cardColor,
           textColor: theme.colorScheme.onSurface,
           onPressed: () => Navigator.pop(context),
@@ -175,13 +218,93 @@ class _ScanOptionsDialogState extends ConsumerState<ScanOptionsDialog> {
     required String subtitle,
     String? badge,
     Color? badgeColor,
+    Color? badgeTextColor,
     required String icon,
     required Color iconBg,
     required Color iconColor,
     required VoidCallback onPressed,
   }) {
     final theme = Theme.of(context);
+    final isMd3 = Theme.of(context).extension<MaterialThemeTokens>() != null;
     final retro = context.retro;
+
+    if (isMd3) {
+      final md3 = context.md3;
+      return Material(
+        color: md3.surfaceContainer,
+        borderRadius: md3.radiusMedium,
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: md3.radiusMedium,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: iconBg,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Center(
+                    child: RetroIcon(icon, size: 20, color: iconColor),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              title,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: theme.colorScheme.onSurface,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (badge != null) ...[
+                            const SizedBox(width: 6),
+                            RetroBadge(
+                              text: badge,
+                              backgroundColor: badgeColor ?? theme.colorScheme.primaryContainer,
+                              textColor: badgeTextColor ?? theme.colorScheme.onPrimaryContainer,
+                              fontSize: 10,
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -227,8 +350,6 @@ class _ScanOptionsDialogState extends ConsumerState<ScanOptionsDialog> {
                             color: theme.colorScheme.onSurface,
                             fontSize: 9.5,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       if (badge != null) ...[
@@ -236,7 +357,7 @@ class _ScanOptionsDialogState extends ConsumerState<ScanOptionsDialog> {
                         RetroBadge(
                           text: badge,
                           backgroundColor: badgeColor ?? retro.accentGreen,
-                          textColor: Colors.black,
+                          textColor: badgeTextColor ?? Colors.black,
                           fontSize: 6.5,
                           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                         ),

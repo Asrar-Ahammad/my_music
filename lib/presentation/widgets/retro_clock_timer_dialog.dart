@@ -130,7 +130,7 @@ class _RetroClockTimerDialogState extends ConsumerState<RetroClockTimerDialog>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final retro = context.retro;
-    final playerState = ref.watch(playerProvider);
+    final playerState = ref.watch(transportProvider);
     final activeTimer = playerState.sleepTimerRemaining;
 
     final hours = _minutes ~/ 60;
