@@ -72,6 +72,7 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        bindPairing(flutterEngine.dartExecutor.binaryMessenger)
         LibraryTransferService.bind(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "mymusic/transfer"))
         // Request highest-available display refresh rate (120Hz / 144Hz etc.).
         // Must be done after the window is fully attached.

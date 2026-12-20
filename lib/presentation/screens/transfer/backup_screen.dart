@@ -515,6 +515,7 @@ class _BackupState extends ConsumerState<BackupScreen> {
   }
 
   Future<bool> pair(String code) async {
+    if (!mounted || cancel) return false;
     try {
       await confirm(
         'CHECK BOTH PHONES',
@@ -536,14 +537,23 @@ class _BackupState extends ConsumerState<BackupScreen> {
     final ip = ips.length == 1
         ? ips.first
         : await select('LOCAL WI-FI ADDRESS', {for (final i in ips) i: i});
-    final session = await Sender.start(src, ip, pair, progress);
+    final session = await Sender.start(
+      src,
+      ip,
+      pair,
+      progress,
+      manual: native,
+      onManualClosed: () {
+        if (mounted && !cancel) setState(() {});
+      },
+    );
     session.checkpoint = checkpoint;
     if (!mounted || cancel) {
       await session.close();
       throw _Cancel();
     }
     setState(() => sender = session);
-    progress('Scan on the receiving phone', 0, 0);
+    progress('Pair with the receiving phone', 0, 0);
     await session.completed.future;
     if (!session.finished) {
       throw StateError('Session ended. Pair again to resume.');
@@ -951,6 +961,7 @@ class _BackupState extends ConsumerState<BackupScreen> {
         context,
       ).push<String>(MaterialPageRoute(builder: (_) => const _Scan()));
       if (code == null) throw _Cancel();
+      progress(code.length == 6 ? 'Finding nearby sender' : 'Connecting', 0, 0);
       receiver = await Receiver.connect(code, pair);
       src = receiver!;
     } else if (locate) {
@@ -1209,6 +1220,10 @@ class _BackupState extends ConsumerState<BackupScreen> {
       }
     } on _Cancel {
       result = '';
+    } on SocketException {
+      result =
+          'Connection lost. Connect both phones to the same Wi-Fi or join one phone’s hotspot. '
+          'Keep Send music open and scan a fresh pairing code.';
     } catch (e) {
       result = 'Could not complete transfer\n$e';
     } finally {
@@ -1324,13 +1339,26 @@ class _BackupState extends ConsumerState<BackupScreen> {
                           backgroundColor: Colors.white,
                         ),
                       ),
+                      if (sender!.manualCode case final digits?) ...[
+                        const SizedBox(height: 12),
+                        Center(child: Text('MANUAL PAIRING CODE', style: body)),
+                        const SizedBox(height: 8),
+                        Center(
+                          child: Text(
+                            '${digits.substring(0, 3)} ${digits.substring(3)}',
+                            style: Theme.of(
+                              context,
+                            ).textTheme.titleLarge?.copyWith(letterSpacing: 3),
+                            semanticsLabel: digits.split('').join(' '),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
                       Text(
-                        'Use Receive on the other phone. Pairing expires after 10 minutes of inactivity.',
+                        sender!.manualCode == null
+                            ? 'Scan this QR code in Receive on the other phone.'
+                            : 'Open Receive on the other phone. Scan the QR or enter the six digits within 10 minutes.',
                         style: body,
-                      ),
-                      ExpansionTile(
-                        title: Text('Manual pairing code', style: body),
-                        children: [SelectableText(sender!.code, style: body)],
                       ),
                     ],
                     const SizedBox(height: 16),
@@ -1538,6 +1566,12 @@ class _Scan extends StatefulWidget {
 class _ScanState extends State<_Scan> {
   bool read = false;
   String pasted = '';
+  void submit() {
+    if (read || pasted.length != 6) return;
+    read = true;
+    Navigator.pop(context, pasted);
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Pair phones')),
@@ -1558,20 +1592,50 @@ class _ScanState extends State<_Scan> {
           Padding(
             padding: const EdgeInsets.all(16),
             child: TextField(
-              obscureText: true,
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.done,
+              inputFormatters: [
+                TextInputFormatter.withFunction((oldValue, newValue) {
+                  final value = newValue.text.trim();
+                  // Support pasting links from older versions without displaying the bearer token.
+                  if (value.startsWith('mymusic://')) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted && !read) {
+                        read = true;
+                        Navigator.pop(context, value);
+                      }
+                    });
+                    return oldValue;
+                  }
+                  final digits = value.replaceAll(' ', '');
+                  if (!RegExp(r'^[0-9]{0,6}$').hasMatch(digits)) {
+                    return oldValue;
+                  }
+                  if (digits == newValue.text) return newValue;
+                  return TextEditingValue(
+                    text: digits,
+                    selection: TextSelection.collapsed(offset: digits.length),
+                  );
+                }),
+              ],
               enableSuggestions: false,
               autocorrect: false,
+              textAlign: TextAlign.center,
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(letterSpacing: 4),
               decoration: const InputDecoration(
-                labelText: 'Manual pairing code',
+                labelText: '6-digit pairing code',
+                floatingLabelBehavior: FloatingLabelBehavior.always,
+                hintText: '000000',
               ),
-              onChanged: (v) => pasted = v,
+              onChanged: (v) => setState(() => pasted = v),
+              onSubmitted: (_) => submit(),
             ),
           ),
           RetroButton(
             label: 'CONNECT',
-            onPressed: () {
-              if (pasted.isNotEmpty) Navigator.pop(context, pasted);
-            },
+            onPressed: pasted.length == 6 ? submit : null,
           ),
         ],
       ),

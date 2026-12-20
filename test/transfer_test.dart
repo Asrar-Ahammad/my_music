@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +13,44 @@ import 'package:my_music/domain/models/audio_quality.dart';
 import 'temporary_storage.dart';
 
 class RealNetwork extends HttpOverrides {}
+
+class AbortedConnection extends HttpOverrides {
+  int attempts = 0;
+  @override
+  HttpClient createHttpClient(SecurityContext? context) =>
+      _AbortingClient(super.createHttpClient(context), this);
+}
+
+class _AbortingClient implements HttpClient {
+  _AbortingClient(this.inner, this.network);
+  final HttpClient inner;
+  final AbortedConnection network;
+  final seen = <String>{};
+
+  @override
+  Future<HttpClientRequest> getUrl(Uri uri) async {
+    network.attempts++;
+    if (seen.add(uri.path) && uri.path != '/finish') {
+      throw const SocketException(
+        'Software caused connection abort',
+        osError: OSError('Connection aborted', 103),
+      );
+    }
+    return inner.getUrl(uri);
+  }
+
+  @override
+  set findProxy(String Function(Uri)? f) => inner.findProxy = f;
+  @override
+  set connectionTimeout(Duration? d) => inner.connectionTimeout = d;
+  @override
+  set badCertificateCallback(bool Function(X509Certificate, String, int)? f) =>
+      inner.badCertificateCallback = f;
+  @override
+  void close({bool force = false}) => inner.close(force: force);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void progress(String _, int i, int j) {}
 void main() {
@@ -84,6 +123,74 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 3)),
   );
+  test('receiver recovers from Android socket abort before pairing', () async {
+    final network = AbortedConnection();
+    await HttpOverrides.runWithHttpOverrides(() async {
+      int confirmations = 0;
+      final sender = await Sender.start(
+        source,
+        '127.0.0.1',
+        (_) async => true,
+        progress,
+      );
+      try {
+        final receiver = await Receiver.connect(sender.code, (_) async {
+          expect(network.attempts, greaterThan(1));
+          confirmations++;
+          return true;
+        }, loopback: true);
+        expect(confirmations, 1);
+        expect(network.attempts, 4);
+        expect(receiver.data, equals(source.data));
+        await receiver.finish();
+      } finally {
+        await sender.close();
+      }
+    }, network);
+  });
+  test('manual code expires with the ten-minute pairing session', () async {
+    final deadlines = <void Function()>[];
+    await HttpOverrides.runWithHttpOverrides(() async {
+      final sender = await runZoned(
+        () => Sender.start(
+          source,
+          '127.0.0.1',
+          (_) async => true,
+          progress,
+          manual: true,
+        ),
+        zoneSpecification: ZoneSpecification(
+          createTimer: (self, parent, zone, duration, callback) {
+            if (duration == const Duration(minutes: 10)) {
+              deadlines.add(callback);
+            }
+            return parent.createTimer(zone, duration, callback);
+          },
+        ),
+      );
+      addTearDown(sender.close);
+      expect(sender.manualCode, matches(RegExp(r'^[0-9]{6}$')));
+      expect(deadlines, isNotEmpty);
+      for (final fire in deadlines) {
+        fire();
+      }
+      await sender.completed.future;
+      expect(sender.manualCode, isNull);
+    }, RealNetwork());
+  });
+  test('malformed pairing codes are rejected before discovery', () async {
+    for (final code in [
+      '12345',
+      '1234567',
+      '0000AB',
+      'mymusic://example.org',
+    ]) {
+      await expectLater(
+        Receiver.connect(code, (_) async => true),
+        throwsFormatException,
+      );
+    }
+  });
   test('offline pinned TLS and both confirmations', () async {
     await HttpOverrides.runWithHttpOverrides(() async {
       String? sender, receiver;

@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
+import 'package:flutter/services.dart';
 import 'dart:isolate';
 import 'dart:typed_data';
 import 'package:basic_utils/basic_utils.dart'
     show CryptoUtils, X509Utils, ECPrivateKey, ECPublicKey;
 import 'package:crypto/crypto.dart';
 import 'package.dart';
+part 'manual.dart';
 
 (String, String) _certificate() {
   final pair = CryptoUtils.generateEcKeyPair();
@@ -55,11 +58,14 @@ class Sender {
   final String code, _token;
   final Future<bool> Function(String) confirm;
   final Progress progress;
+  _ManualServer? _manual;
+  String? get manualCode => _manual?.closed == false ? _manual!.digits : null;
   bool finished = false;
   Future<void> Function()? checkpoint;
   final completed = Completer<void>();
   String? _peer;
   bool _approved = false, _busy = false;
+  Future<bool>? _approval;
   Timer? _expiry;
   int _sent = 0;
   late final int total = obj(
@@ -69,8 +75,10 @@ class Sender {
     Source source,
     String address,
     Future<bool> Function(String) confirm,
-    Progress progress,
-  ) async {
+    Progress progress, {
+    bool manual = false,
+    void Function()? onManualClosed,
+  }) async {
     final (cert, key) = await Isolate.run(_certificate);
     final ctx = SecurityContext()
       ..useCertificateChainBytes(utf8.encode(cert))
@@ -90,7 +98,28 @@ class Sender {
     );
     final code = 'mymusic://$address:${server.port}/${digest(der)}/$token';
     final s = Sender._(source, server, code, token, confirm, progress);
-    server.listen(s._handle);
+    if (manual) {
+      try {
+        final socket = await RawDatagramSocket.bind(
+          InternetAddress(address).isLoopback
+              ? InternetAddress.loopbackIPv4
+              : InternetAddress.anyIPv4,
+          _port,
+          reuseAddress: false,
+        );
+        s._manual = _ManualServer(socket, Uri.parse(code))
+          ..onClosed = onManualClosed;
+      } on SocketException {
+        /* QR works even if discovery is unavailable. */
+      }
+    }
+    server.listen((r) async {
+      try {
+        await s._handle(r);
+      } on IOException {
+        /* Disconnected peer. */
+      }
+    });
     s._arm();
     return s;
   }
@@ -102,6 +131,7 @@ class Sender {
 
   Future<void> close() async {
     _expiry?.cancel();
+    _manual?.close();
     if (!completed.isCompleted) completed.complete();
     await _server.close(force: true);
   }
@@ -110,20 +140,31 @@ class Sender {
     final res = r.response;
     final peer = r.headers.value('X-Receiver') ?? '';
     final path = r.uri.pathSegments;
+    if (r.method == 'POST' &&
+        path.length == 2 &&
+        path.first == 'manual' &&
+        _manual != null &&
+        _peer == null) {
+      await _manual!.handle(r, _token);
+      return;
+    }
     if (r.method != 'GET' ||
         r.headers.value('authorization') != 'Bearer $_token' ||
         !RegExp(r'^[0-9a-f]{32}$').hasMatch(peer) ||
         (_peer != null && _peer != peer) ||
-        _busy) {
+        (_busy &&
+            !(path.length == 1 && path.first == 'pair' && _peer == peer))) {
       res.statusCode = 403;
       await res.close();
       return;
     }
-    _busy = true;
+    final pairing = path.length == 1 && path.first == 'pair';
+    if (!pairing) _busy = true;
     try {
-      if (path.length == 1 && path.first == 'pair' && _peer == null) {
+      if (pairing) {
+        _manual?.close();
         _peer = peer;
-        _approved = await confirm(pairNumber(_token, peer));
+        _approved = await (_approval ??= confirm(pairNumber(_token, peer)));
         if (!_approved) {
           res.statusCode = 403;
           await res.close();
@@ -161,7 +202,7 @@ class Sender {
         res.statusCode = 409;
       } catch (_) {}
     } finally {
-      _busy = false;
+      if (!pairing) _busy = false;
       try {
         await res.close();
       } catch (_) {}
@@ -173,6 +214,10 @@ String pairNumber(String token, String peer) =>
     (int.parse(keyOf([token, peer]).substring(0, 8), radix: 16) % 1000000)
         .toString()
         .padLeft(6, '0');
+
+class _Rejected extends HttpException {
+  _Rejected(int status) : super('Pairing or transfer rejected ($status)');
+}
 
 class Receiver extends Source {
   final HttpClient client;
@@ -186,7 +231,12 @@ class Receiver extends Source {
     Future<bool> Function(String) confirm, {
     bool loopback = false,
   }) async {
-    final u = Uri.parse(code.trim());
+    final input = code.trim();
+    final u = Uri.parse(
+      _digitsPattern.hasMatch(input)
+          ? await _manualCode(input, loopback)
+          : input,
+    );
     if (u.scheme != 'mymusic' ||
         !u.hasPort ||
         u.port < 1024 ||
@@ -198,13 +248,7 @@ class Receiver extends Source {
     }
     final pin = u.pathSegments[0];
     final token = u.pathSegments[1];
-    final client = HttpClient(context: SecurityContext(withTrustedRoots: false))
-      ..findProxy = ((_) => 'DIRECT')
-      ..connectionTimeout = const Duration(seconds: 10)
-      ..badCertificateCallback = (cert, host, port) =>
-          host == u.host &&
-          port == u.port &&
-          sha256.convert(cert.der).toString() == pin;
+    final client = _pinned(u, pin);
     final receiver = Receiver._(
       client,
       Uri(scheme: 'https', host: u.host, port: u.port),
@@ -212,9 +256,15 @@ class Receiver extends Source {
       randomId(),
     );
     try {
-      final approval = confirm(pairNumber(token, receiver.peer));
-      await receiver._fetch('/pair', 32);
-      if (!await approval) throw StateError('Pairing cancelled');
+      Future<bool>? approval;
+      await receiver._fetch(
+        '/pair',
+        32,
+        onConnected: () {
+          approval ??= confirm(pairNumber(token, receiver.peer));
+        },
+      );
+      if (!await approval!) throw StateError('Pairing cancelled');
       final bytes = await receiver._fetch('/manifest', maxIndex);
       receiver.data = obj(jsonDecode(utf8.decode(bytes)));
       validate(receiver.data);
@@ -225,14 +275,42 @@ class Receiver extends Source {
     }
   }
 
-  Future<Uint8List> _fetch(String path, int max) async {
+  // Reuse the pinned client and receiver identity across transient disconnects.
+  Future<Uint8List> _fetch(
+    String path,
+    int max, {
+    void Function()? onConnected,
+  }) async {
+    for (int attempt = 0; ; attempt++) {
+      try {
+        return await _request(path, max, onConnected);
+      } catch (error) {
+        if (attempt >= 3 ||
+            path == '/finish' ||
+            !(error is SocketException ||
+                error is TimeoutException ||
+                error is HttpException && error is! _Rejected)) {
+          rethrow;
+        }
+        await Future<void>.delayed(Duration(seconds: 1 << attempt));
+      }
+    }
+  }
+
+  Future<Uint8List> _request(
+    String path,
+    int max,
+    void Function()? onConnected,
+  ) async {
     final req = await client.getUrl(uri.replace(path: path));
+    onConnected?.call();
     req.followRedirects = false;
     req.headers.set('Authorization', 'Bearer $token');
     req.headers.set('X-Receiver', peer);
     final res = await req.close().timeout(const Duration(minutes: 2));
     if (res.statusCode != 200) {
-      throw HttpException('Pairing or transfer rejected (${res.statusCode})');
+      await res.drain<void>();
+      throw _Rejected(res.statusCode);
     }
     final result = BytesBuilder(copy: false);
     await for (final b in res.timeout(const Duration(seconds: 30))) {
@@ -245,16 +323,8 @@ class Receiver extends Source {
   }
 
   @override
-  Future<Uint8List> read(String hash, int index) async {
-    for (int attempt = 0; ; attempt++) {
-      try {
-        return await _fetch('/block/$hash/$index', blockSize);
-      } catch (_) {
-        if (attempt >= 3) rethrow;
-        await Future<void>.delayed(Duration(seconds: 1 << attempt));
-      }
-    }
-  }
+  Future<Uint8List> read(String hash, int index) =>
+      _fetch('/block/$hash/$index', blockSize);
 
   Future<void> finish() async {
     try {

@@ -65,3 +65,7 @@ val verifyReleaseVersion by tasks.registering {
 tasks.matching { it.name == "preReleaseBuild" }.configureEach {
     dependsOn(verifyReleaseVersion)
 }
+
+dependencies {
+    implementation("org.bouncycastle:bcprov-jdk18on:1.79")
+}
